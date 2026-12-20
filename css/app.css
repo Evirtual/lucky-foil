@@ -74,7 +74,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 /* a spot: printed on paper, under the foil */
 .z{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--tw)*.006);overflow:hidden;
   border-radius:calc(var(--tw)*.025);background:linear-gradient(#fffdf6,#f1e7d2);color:#2a1d10;box-shadow:inset 0 0 0 1px #0002;transition:box-shadow .25s,transform .25s}
-.z .v{font:800 calc(var(--tw)*.037)/1 Rubik;letter-spacing:-.01em;white-space:nowrap}
+.z .v{display:block;max-width:none;font:800 calc(var(--tw)*.035)/1 Rubik;letter-spacing:-.01em;white-space:nowrap}
 .z .big{font:400 calc(var(--tw)*.075)/1 Bungee,sans-serif}
 .z .e{font-size:calc(var(--tw)*.075);line-height:1}
 .z .c{font-size:calc(var(--tw)*.04);line-height:1;opacity:.9}

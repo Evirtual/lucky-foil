@@ -149,7 +149,17 @@ function fit() {
   document.documentElement.style.setProperty('--tw', tw + 'px');
   const tear = $('ticket').querySelector('.tear');
   if (tear) $('ticket').style.setProperty('--ty', tear.offsetTop + 'px');
+  fitSpots();
   sizeFoil();
+}
+// an amount wider than its spot (fonts differ between devices) gets smaller type
+function fitSpots() {
+  for (const v of document.querySelectorAll('#play .z .v, #play .z .big')) {
+    v.style.fontSize = '';
+    const room = v.parentElement.clientWidth * 0.92;
+    let px = parseFloat(getComputedStyle(v).fontSize);
+    while (v.scrollWidth > room && px > 6) v.style.fontSize = (px -= 0.5) + 'px';
+  }
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 function sizeFoil() {
