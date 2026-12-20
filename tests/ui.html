@@ -106,6 +106,7 @@ function checkLayout(label) {
   for (const [z, r] of zs) {
     ok(inside(r, play, 1), `${label}: spot ${z.dataset.i} leaves the play area`);
     for (const c of z.children) ok(inside(rect(c), r, 1), `${label}: "${c.textContent}" spills out of spot ${z.dataset.i}`);
+    for (const c of z.querySelectorAll('*')) ok(rect(c).width > 2 && rect(c).height > 2, `${label}: a picture in spot ${z.dataset.i} has no size (${c.className || c.tagName})`);
   }
   for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) ok(!overlap(zs[i][1], zs[j][1]), `${label}: spots ${i} and ${j} overlap`);
   for (const s of ['.tn', '.tu', '.tf']) { const e = q(s); ok(inside(rect(e), tk, 1) && e.scrollWidth <= e.clientWidth + 1, `${label}: ${s} "${e.textContent}" is cut off`); }
@@ -196,15 +197,15 @@ const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
     eq(S().tk.open[4], false, 'a tap does not uncover a spot');
   });
 
-  await t('the whole surface is one sheet of foil: the gaps between spots scratch off too', async () => {
-    const z = W.__lf.zones(), gx = (z[4].x + z[4].w + z[5].x) / 2, gy = z[4].y + z[4].h / 2;   // between the middle spots
-    ok(W.__lf.alphaAt(gx, gy) > 200, 'the gap is covered');
+  await t('the whole surface is one sheet of foil: the dotted line between spots scratches off too', async () => {
+    const z = W.__lf.zones(), gx = (z[4].x + z[4].w + z[5].x) / 2, gy = z[4].y + z[4].h / 2;   // on the line between two spots
+    ok(W.__lf.alphaAt(gx, gy) > 200, 'the line is covered');
     const p = rect(q('.play'));
     ok(W.__lf.alphaAt(p.left + 3, p.top + p.height / 2) > 200, 'so is the edge of the play area');
     const cv = $('foil'), ev = (type, x, y) => cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 9, bubbles: true }));
     ev('pointerdown', gx, gy - 6); ev('pointermove', gx, gy + 6); ev('pointerup', gx, gy + 6); await idle();
-    eq(W.__lf.alphaAt(gx, gy), 0, 'scratched in the gap');
-    ok(S().tk.open.slice(1).every(o => !o), 'a scratch in a gap uncovers no spot');
+    eq(W.__lf.alphaAt(gx, gy), 0, 'scratched on the line');
+    ok(S().tk.open.slice(1).every(o => !o), 'a thin scratch on the line uncovers no spot');
   });
 
   await t('Reveal all on a losing ticket: nothing paid, said plainly', async () => {

@@ -94,14 +94,14 @@ function zoneHTML(z) {
   switch (z.k) {
     case 'amt': return `<span class="c">${ICON.trio}</span><b class="v">${fmt(z.v)}</b>`;
     case 'win': return `<b class="big">${z.n}</b>`;
-    case 'mine': return (z.star ? `<span class="e">${'\u2604\uFE0F'}</span>` : `<b class="big">${z.n}</b>`) + `<b class="v">${fmt(z.v)}</b>`;
-    case 'sym': return (z.s === 'pearl' ? '<span class="pearl"><i></i></span>' : z.s === 'twin' ? '<span class="pearl two"><i></i><i></i></span>' : `<span class="e">${SYM[z.s]}</span>`)
+    case 'mine': return (z.star ? `<span class="e" data-s="comet">${'\u2604\uFE0F'}</span>` : `<b class="big">${z.n}</b>`) + `<b class="v">${fmt(z.v)}</b>`;
+    case 'sym': return (z.s === 'pearl' ? '<span class="pearl"><i></i></span>' : z.s === 'twin' ? '<span class="pearl two"><i></i><i></i></span>' : `<span class="e" data-s="${z.s}">${SYM[z.s]}</span>`)
       + (z.v != null ? `<b class="v">${fmt(z.v)}</b>` : '');
     case 'row': return `<span class="s">Prize</span><b class="v">${fmt(z.v)}</b>`;
     case 'mult': return `<b class="big">\u00d7${z.x}</b>`;
     case 'dealer': return card(z.r, z.s);
     case 'hand': return card(z.r, z.s) + `<b class="v">${fmt(z.v)}</b>`;
-    case 'bonus': return `<span class="e">${SYM[z.s]}</span><b class="v">${fmt(z.v)}</b>`;
+    case 'bonus': return `<span class="e" data-s="${z.s}">${SYM[z.s]}</span><b class="v">${fmt(z.v)}</b>`;
   }
   return '';
 }
@@ -128,7 +128,7 @@ function buildTicket(anim) {
     if (/^[A-Z]/.test(c)) return `<div class="lab">${c}</div>`;
     const k = i++, cls = c.split(' '), z = tk && tk.zones[k];
     const col = cls[1] ? ` style="grid-column:${cls[1].slice(1)}"` : '';
-    return `<div class="z ${cls[0]}" data-i="${k}"${col}${tk && tk.open[k] ? '' : ' aria-hidden="true"'}>${zoneHTML(z)}</div>`;
+    return `<div class="z ${cls[0]}${tk && tk.open[k] ? ' open' : ''}" data-i="${k}"${col}${tk && tk.open[k] ? '' : ' aria-hidden="true"'}>${zoneHTML(z)}</div>`;
   }).join('');
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
     <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
@@ -207,8 +207,9 @@ function paintFoil() {
   for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
   cx.setTransform(1, 0, 0, 1, 0, 0);
   // where each spot is, so you know where to scratch: a faint frame
-  cx.strokeStyle = '#0000002a'; cx.lineWidth = k;
-  rects.forEach(q => { rr(cx, q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1, tw * 0.025); cx.stroke(); });
+  cx.strokeStyle = '#00000038'; cx.lineWidth = k; cx.setLineDash([k * 1.5, k * 3]);
+  rects.forEach(q => { cx.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1); });
+  cx.setLineDash([]);
   // the labels, printed on the foil in dark ink
   cx.fillStyle = '#2b2f38d0'; cx.font = `700 ${Math.round(tw * 0.03)}px Rubik, sans-serif`;
   labs.forEach(q => { cx.fillText(q.el.textContent.toUpperCase().split('').join(String.fromCharCode(8202)), q.x + q.w / 2, q.y + q.h / 2); });
@@ -226,10 +227,10 @@ function paintFoil() {
   } else rects.forEach((q, i) => { if (tk.open[i]) clearSpot(q); });
 }
 // take the foil off one spot, with a little margin and round corners
-function clearSpot(q, f = 1) {
-  const m = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * 0.008;
-  cx.save(); cx.globalCompositeOperation = 'destination-out';
-  rr(cx, q.x - m, q.y - m, (q.w + 2 * m) * f, q.h + 2 * m, Math.min(q.w, q.h) * 0.14); cx.fill();
+const spotPath = q => { cx.beginPath(); cx.rect(q.x, q.y, q.w, q.h); };
+function clearSpot(q, alpha = 1) {
+  cx.save(); cx.globalCompositeOperation = 'destination-out'; cx.globalAlpha = alpha;
+  spotPath(q); cx.fill();
   cx.restore();
 }
 
@@ -288,16 +289,19 @@ function openZone(i, wipe = false) {
   const tk = S.tk, q = rects[i];
   tk.open[i] = true;
   const z = $('play').querySelector(`.z[data-i="${i}"]`);
-  if (z) z.removeAttribute('aria-hidden');
+  if (z) { z.removeAttribute('aria-hidden'); z.classList.add('open'); }
   if (!q) return Promise.resolve();
   if (!wipe || fast || RM.matches) { clearSpot(q); return Promise.resolve(); }
-  // a quick sweep from left to right
+  // a soft fade, and the spot rises a little as it shows
+  if (z) { z.classList.remove('rise'); void z.offsetWidth; z.classList.add('rise'); }
   return new Promise(res => {
-    const t0 = performance.now(), dur = 170;
+    const t0 = performance.now(), dur = 320, ease = f => 1 - (1 - f) ** 2;
+    let done = 0;
     const step = now => {
-      const f = Math.min(1, (now - t0) / dur);
-      clearSpot(q, f);
-      if (f < 1) requestAnimationFrame(step); else res();
+      const f = Math.min(1, (now - t0) / dur), was = 1 - ease(done), left = 1 - ease(f);
+      clearSpot(q, was > 0 ? 1 - left / was : 1);          // take away just enough to leave (1 - ease) of the foil
+      done = f;
+      if (f < 1) requestAnimationFrame(step); else { clearSpot(q); res(); }
     };
     requestAnimationFrame(step);
   });
@@ -307,21 +311,13 @@ async function revealAll() {
   if (!inPlay() || busy) return;
   busy = true; render();
   const tk = S.tk, left = tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
-  if (!fast && !RM.matches) {
-    play('tick', 0.3);
-    await new Promise(res => {
-      const t0 = performance.now(), dur = 650, W = cv.width, H = cv.height;
-      const step = now => {
-        const f = Math.min(1, (now - t0) / dur), x = (W + H) * f;
-        cx.save(); cx.globalCompositeOperation = 'destination-out';
-        cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(x, 0); cx.lineTo(x - H, H); cx.lineTo(0, H); cx.closePath(); cx.fill();
-        cx.restore();
-        if (f < 1) requestAnimationFrame(step); else res();
-      };
-      requestAnimationFrame(step);
-    });
+  if (fast || RM.matches) left.forEach(i => openZone(i));
+  else {
+    // one after another in reading order, each with a soft tick
+    const all = [];
+    for (const i of left) { all.push(openZone(i, true)); play('tick', 0.18); await wait(Math.max(45, 110 - left.length * 5)); }
+    await Promise.all(all);
   }
-  left.forEach(i => openZone(i));
   busy = false;
   finish();
 }

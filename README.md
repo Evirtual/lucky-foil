@@ -57,7 +57,7 @@ odds (chi-square) and the return (within 4 standard errors); a damaged saved tic
 
 UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5193/tests/ui.html. They play the real app in
 a frame through a `?test`-only hook that chooses the next ticket's prize row: buying, scratching with pointer events,
-the gaps between spots scratching off, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
+the lines between spots scratching off, every picture having a real size, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
 355x640, 412x915 and 1280x800. Your saved game is put back afterwards.
 
 Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit) (clone it next to this folder): `sw.js`,
