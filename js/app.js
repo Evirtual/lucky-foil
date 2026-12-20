@@ -1,0 +1,533 @@
+(() => {
+const E = Engine;
+const KEY = 'luckyFoil5', START = 500000;              // cents: 5,000.00
+const TEST = new URLSearchParams(location.search).has('test');
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const $ = id => document.getElementById(id);
+const fmt = E.fmt;
+const seed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] || 1; };
+const pct = x => (x * 100).toFixed(2) + '%';
+const oneIn = x => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '\u2660\uFE0F' };
+const SYM = { shell: '\u{1F41A}', fish: '\u{1F420}', crab: '\u{1F980}', anchor: '\u2693', star: '\u2B50', lantern: '\u{1F3EE}', moon: '\u{1F319}',
+  chime: '\u{1F390}', blossom: '\u{1F338}', dragon: '\u{1F409}', crown: '\u{1F451}', gem: '\u{1F48E}', bell: '\u{1F514}', clover: '\u{1F340}' };
+const SUIT = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
+const FOILS = ['silver', 'gold', 'copper', 'holo'], BRUSHES = ['coin', 'wide'];
+
+// ---------- state + storage ----------
+const blank = () => ({ n: 0, spent: 0, won: 0, best: 0 });
+let S = { v: 1, credit: START, theme: 'trio', tk: null, foil: 'silver', brush: 'coin', mute: false, last: null, stats: {} };
+let busy = false, fast = false, force = null, saveFailed = false, note = '', noteTone = '';
+const okCents = x => Number.isInteger(x) && x >= 0 && x < 1e13;
+function load() {
+  let s = null, raw = null;
+  try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
+  if (s && typeof s === 'object') {
+    if (okCents(s.credit)) S.credit = s.credit;
+    if (E.T[s.theme]) S.theme = s.theme;
+    if (FOILS.includes(s.foil)) S.foil = s.foil;
+    if (BRUSHES.includes(s.brush)) S.brush = s.brush;
+    S.mute = !!s.mute;
+    S.last = okCents(s.last) ? s.last : null;
+    if (s.stats && typeof s.stats === 'object') for (const id of E.ORDER) {
+      const x = s.stats[id];
+      if (x && ['n', 'spent', 'won', 'best'].every(k => okCents(x[k]))) S.stats[id] = { n: x.n, spent: x.spent, won: x.won, best: x.best };
+    }
+    if (s.tk) {
+      if (E.valid(s.tk) && typeof s.tk.paid === 'boolean') { S.tk = s.tk; S.tk.open = S.tk.open.map(Boolean); S.theme = S.tk.theme; }
+      else if (!s.tk.paid && E.T[s.tk.theme]) {
+        // never lose a stake to a damaged save: the price goes back
+        S.credit += E.T[s.tk.theme].price;
+        note = `The saved ticket could not be read: its price ${fmt(E.T[s.tk.theme].price)} was returned`;
+      }
+    }
+  } else if (raw) note = 'The saved game could not be read: a fresh start with 5,000.00 credit';
+  for (const id of E.ORDER) if (!S.stats[id]) S.stats[id] = blank();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch { saveFailed = true; }
+}
+load();
+const T = () => E.T[S.theme];
+const inPlay = () => !!(S.tk && !S.tk.paid);
+const shown = () => (S.tk && S.tk.theme === S.theme ? S.tk : null);    // the ticket on screen, if it is this kind
+
+// ---------- sound ----------
+const SND = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
+let AC = null, noise = null, noiseGain = null;
+const BUF = {};
+function audioInit() {
+  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    for (const [k, f] of Object.entries(SND))
+      fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
+  } catch { AC = null; }
+}
+function play(k, vol = 1) {
+  if (S.mute || !AC || !BUF[k]) return;
+  try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(AC.destination); s.start(); } catch {}
+}
+// the scratch: filtered noise, louder the faster you rub
+function scratchSound(speed) {
+  if (S.mute || !AC) return;
+  try {
+    if (!noise) {
+      const len = AC.sampleRate, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      noise = AC.createBufferSource(); noise.buffer = b; noise.loop = true;
+      const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.7;
+      noiseGain = AC.createGain(); noiseGain.gain.value = 0;
+      noise.connect(f).connect(noiseGain).connect(AC.destination); noise.start();
+    }
+    noiseGain.gain.setTargetAtTime(Math.min(0.22, speed * 0.012), AC.currentTime, 0.02);
+  } catch {}
+}
+const scratchQuiet = () => { if (noiseGain && AC) noiseGain.gain.setTargetAtTime(0, AC.currentTime, 0.05); };
+addEventListener('pointerdown', audioInit, { capture: true });
+addEventListener('keydown', audioInit, { capture: true });
+
+// ---------- the ticket ----------
+const card = (r, s, cls = '') => `<span class="cd ${cls} ${'HD'.includes(s) ? 'red' : ''}">${E.rankName(r)}<i>${SUIT[s]}</i></span>`;
+function zoneHTML(z) {
+  if (!z) return '';
+  switch (z.k) {
+    case 'amt': return `<span class="c">${ICON.trio}</span><b class="v">${fmt(z.v)}</b>`;
+    case 'win': return `<b class="big">${z.n}</b>`;
+    case 'mine': return (z.star ? `<span class="e">${'\u2604\uFE0F'}</span>` : `<b class="big">${z.n}</b>`) + `<b class="v">${fmt(z.v)}</b>`;
+    case 'sym': return (z.s === 'pearl' ? '<span class="pearl"><i></i></span>' : z.s === 'twin' ? '<span class="pearl two"><i></i><i></i></span>' : `<span class="e">${SYM[z.s]}</span>`)
+      + (z.v != null ? `<b class="v">${fmt(z.v)}</b>` : '');
+    case 'row': return `<span class="s">Prize</span><b class="v">${fmt(z.v)}</b>`;
+    case 'mult': return `<b class="big">\u00d7${z.x}</b>`;
+    case 'dealer': return card(z.r, z.s);
+    case 'hand': return card(z.r, z.s) + `<b class="v">${fmt(z.v)}</b>`;
+    case 'bonus': return `<span class="e">${SYM[z.s]}</span><b class="v">${fmt(z.v)}</b>`;
+  }
+  return '';
+}
+// how each ticket lays out its spots: labels (strings) and spot classes, in zone order
+const LAYOUT = {
+  trio: [...Array(9)].map(() => 'amt'),
+  comet: ['Winning numbers', 'win c2', 'win c3', 'Your numbers', ...Array(8).fill('mine')],
+  pearl: Array(12).fill('sym'),
+  lantern: ['Three alike in a row win its prize', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'Multiplier', 'mult'],
+  duel: ['Dealer', 'dealer', 'Your cards', ...Array(6).fill('hand'), 'Bonus', 'bonus'],
+};
+let cv = null, cx = null, rects = [];
+function buildTicket(anim) {
+  const t = T(), tk = shown(), el = $('ticket');
+  el.dataset.t = t.id;
+  let i = 0;
+  const spots = LAYOUT[t.id].map(c => {
+    if (/^[A-Z]/.test(c)) return `<div class="lab">${c}</div>`;
+    const k = i++, cls = c.split(' '), z = tk && tk.zones[k];
+    const col = cls[1] ? ` style="grid-column:${cls[1].slice(1)}"` : '';
+    return `<div class="z ${cls[0]}" data-i="${k}"${col}${tk && tk.open[k] ? '' : ' aria-hidden="true"'}>${zoneHTML(z)}</div>`;
+  }).join('');
+  el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
+    <div class="tu"><b>${fmt(t.price)}</b><span>Win up to ${fmt(t.top)}</span></div>
+    <p class="tr">${t.rule}</p>
+    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<canvas id="foil" aria-label="${tk ? 'Scratch foil: rub to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
+    <div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div>`;
+  cv = $('foil'); cx = cv.getContext('2d', { willReadFrequently: true });
+  wireFoil();
+  fit();
+  if (tk && tk.paid) markHits(false);
+  if (anim && !fast && !RM.matches) { el.classList.remove('print'); void el.offsetWidth; el.classList.add('print'); }
+}
+// the biggest ticket that fits the space, in its fixed shape
+function fit() {
+  const st = $('stage').getBoundingClientRect();
+  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.76, 470)));
+  document.documentElement.style.setProperty('--tw', tw + 'px');
+  sizeFoil();
+}
+const dpr = () => Math.min(2, window.devicePixelRatio || 1);
+function sizeFoil() {
+  if (!cv) return;
+  const play = $('play'), r = play.getBoundingClientRect(), k = dpr();
+  const w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
+  rects = [...play.querySelectorAll('.z')].map(z => { const q = z.getBoundingClientRect(); return { x: (q.left - r.left) * k, y: (q.top - r.top) * k, w: q.width * k, h: q.height * k }; });
+  // keep what was already scratched when the size changes
+  let old = null;
+  if (cv.width > 1 && cv.dataset.painted && (cv.width !== w || cv.height !== h)) { old = document.createElement('canvas'); old.width = cv.width; old.height = cv.height; old.getContext('2d').drawImage(cv, 0, 0); }
+  else if (cv.width === w && cv.height === h && cv.dataset.painted) return;
+  cv.width = w; cv.height = h;
+  paintFoil();
+  if (old) { cx.globalCompositeOperation = 'destination-in'; cx.drawImage(old, 0, 0, w, h); cx.globalCompositeOperation = 'source-over'; }
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function paintFoil() {
+  const tk = shown(), cs = getComputedStyle(document.documentElement), c = n => cs.getPropertyValue(n).trim();
+  const k = dpr(), tw = parseFloat(cs.getPropertyValue('--tw')) * k;
+  cx.clearRect(0, 0, cv.width, cv.height);
+  rects.forEach((q, i) => {
+    if (tk && tk.open[i]) return;
+    const g = cx.createLinearGradient(q.x, q.y, q.x + q.w, q.y + q.h);
+    g.addColorStop(0, c('--fo1')); g.addColorStop(0.38, c('--fo2')); g.addColorStop(0.62, c('--fo3')); g.addColorStop(1, c('--fo4'));
+    cx.fillStyle = g; rr(cx, q.x - 1, q.y - 1, q.w + 2, q.h + 2, tw * 0.025); cx.fill();
+    cx.save(); cx.clip();
+    // grain and a faint printed pattern, so it reads as foil
+    for (let n = 0; n < q.w * q.h / (90 * k * k); n++) {
+      cx.fillStyle = Math.random() < 0.5 ? '#ffffff40' : '#00000022';
+      cx.fillRect(q.x + Math.random() * q.w, q.y + Math.random() * q.h, k, k);
+    }
+    cx.fillStyle = '#00000024'; cx.font = `400 ${Math.round(Math.min(q.w, q.h) * 0.42)}px Bungee, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText(tk ? '\u2605' : '?', q.x + q.w / 2, q.y + q.h / 2 + q.h * 0.04);
+    cx.restore();
+  });
+  cv.dataset.painted = '1';
+}
+
+// ---------- scratching ----------
+let down = null, checkT = 0;
+const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
+function pt(e) { const r = cv.getBoundingClientRect(), k = dpr(); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, t: e.timeStamp || performance.now() }; }
+function rub(a, b) {
+  const w = brushW();
+  cx.save();
+  cx.globalCompositeOperation = 'destination-out';
+  cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.lineWidth = w;
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x + 0.01, b.y); cx.stroke();
+  // a coin leaves a ragged edge: a few small bites around the stroke
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = 2 + Math.min(10, d / (w * 0.3));
+  for (let i = 0; i < n; i++) {
+    const f = Math.random(), ang = Math.random() * Math.PI * 2, rad = w * (0.45 + Math.random() * 0.18);
+    cx.beginPath(); cx.arc(a.x + (b.x - a.x) * f + Math.cos(ang) * rad, a.y + (b.y - a.y) * f + Math.sin(ang) * rad, w * (0.06 + Math.random() * 0.1), 0, 7); cx.fill();
+  }
+  cx.restore();
+}
+function wireFoil() {
+  cv.addEventListener('pointerdown', e => {
+    if (!inPlay() || busy) { if (!inPlay()) setMsg(S.credit >= T().price ? `Press Buy to get a ${T().name} ticket for ${fmt(T().price)}` : notEnough(), ''); return; }
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch {}
+    down = pt(e); rub(down, down);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!down || !inPlay()) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of evs.length ? evs : [e]) { const p = pt(ev); rub(down, p); scratchSound(Math.hypot(p.x - down.x, p.y - down.y) / Math.max(4, p.t - down.t)); down = p; }
+    const now = performance.now();
+    if (now - checkT > 110) { checkT = now; check(); }
+  });
+  const up = () => { if (!down) return; down = null; scratchQuiet(); check(); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+}
+// a spot counts as uncovered once most of its foil is gone; then it clears completely
+function check() {
+  const tk = shown();
+  if (!tk || tk.paid) return;
+  let opened = 0;
+  rects.forEach((q, i) => {
+    if (tk.open[i]) return;
+    const ix = Math.round(q.x + q.w * 0.1), iy = Math.round(q.y + q.h * 0.1), iw = Math.max(1, Math.round(q.w * 0.8)), ih = Math.max(1, Math.round(q.h * 0.8));
+    const d = cx.getImageData(ix, iy, iw, ih).data;
+    let clear = 0, all = 0;
+    const step = Math.max(1, Math.floor(Math.min(iw, ih) / 16));
+    for (let y = 0; y < ih; y += step) for (let x = 0; x < iw; x += step) { all++; if (d[(y * iw + x) * 4 + 3] < 60) clear++; }
+    if (clear / all >= 0.55) { openZone(i); opened++; }
+  });
+  if (opened) { play('tick', 0.35); save(); if (tk.open.every(Boolean)) finish(); else render(); }
+}
+function openZone(i, wipe = false) {
+  const tk = S.tk, q = rects[i];
+  tk.open[i] = true;
+  const z = $('play').querySelector(`.z[data-i="${i}"]`);
+  if (z) z.removeAttribute('aria-hidden');
+  if (!q) return Promise.resolve();
+  if (!wipe || fast || RM.matches) { cx.clearRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4); return Promise.resolve(); }
+  // a quick sweep from left to right
+  return new Promise(res => {
+    const t0 = performance.now(), dur = 170;
+    const step = now => {
+      const f = Math.min(1, (now - t0) / dur);
+      cx.clearRect(q.x - 2, q.y - 2, (q.w + 4) * f, q.h + 4);
+      if (f < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function revealAll() {
+  if (!inPlay() || busy) return;
+  busy = true; render();
+  const tk = S.tk, left = tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
+  if (fast || RM.matches) left.forEach(i => openZone(i));
+  else {
+    play('tick', 0.3);
+    const all = [];
+    for (const i of left) { all.push(openZone(i, true)); await wait(55); }
+    await Promise.all(all);
+  }
+  busy = false;
+  finish();
+}
+function markHits(pulse) {
+  const tk = shown();
+  if (!tk) return;
+  const { hits } = E.score(tk);
+  $('play').querySelectorAll('.z').forEach(z => {
+    const hit = hits.includes(+z.dataset.i);
+    z.classList.toggle('hit', hit); z.classList.toggle('pulse', hit && pulse && !fast && !RM.matches);
+    z.classList.toggle('miss', !hit && hits.length > 0);
+  });
+  $('play').classList.remove('live');
+}
+// the whole ticket is uncovered: pay what it shows
+function finish() {
+  const tk = S.tk;
+  if (!tk || tk.paid) return;
+  const win = E.score(tk).win;                          // read from the face; the engine tests check it always equals tk.prize
+  tk.paid = true;
+  S.credit += win; S.last = win;
+  const st = S.stats[tk.theme]; st.won += win; st.best = Math.max(st.best, win);
+  save();
+  markHits(true);
+  const t = E.T[tk.theme];
+  if (win > 0) {
+    const big = win >= t.price * 20;
+    note = `${big ? 'Big win! ' : 'Winner! '}This ticket pays ${fmt(win)}` + (saveFailed ? ' (not saved on this device)' : '');
+    noteTone = big ? 'gold' : 'win';
+    play(big ? 'big' : 'win', 0.8);
+    coins(big ? 26 : 12);
+    bumpEl($('vCredit'));
+  } else { note = 'No prize on this ticket' + (S.credit < 100 ? ': out of credit, reset it for free below' : '') + (saveFailed ? ' (not saved on this device)' : ''); noteTone = 'lose'; }
+  render();
+}
+
+// ---------- buying ----------
+const notEnough = () => `Not enough credit: ${T().name} costs ${fmt(T().price)}, you have ${fmt(S.credit)}`;
+function buy() {
+  if (busy || inPlay()) return false;
+  const t = T();
+  if (S.credit < t.price) { setMsg(notEnough(), 'lose'); return false; }
+  S.credit -= t.price;
+  S.tk = E.buy(t.id, seed(), force); force = null;
+  const st = S.stats[t.id]; st.n++; st.spent += t.price;
+  save();
+  note = ''; play('chip', 0.7);
+  buildTicket(true);
+  render();
+  return true;
+}
+function setTheme(id) {
+  if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
+  if (id === S.theme) return true;
+  S.theme = id; save();
+  const t = T();
+  if (S.credit >= t.price) { note = `${t.name}: ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`; noteTone = ''; }
+  buildTicket(false); render();
+  return true;
+}
+function doReset() {
+  if (busy || inPlay()) return false;
+  const before = S.credit;
+  S.credit = START; S.last = null;
+  save();
+  note = `Credit reset: ${fmt(before)} \u2192 ${fmt(START)}` + (saveFailed ? ' (not saved on this device)' : ''); noteTone = '';
+  render();
+  return true;
+}
+
+// ---------- screen ----------
+function setMsg(text, tone = '') {
+  const m = $('msg'), s = m.firstElementChild;
+  m.className = tone;
+  if (s.textContent === text) return;
+  s.textContent = text;
+  fitMsg();
+  s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
+}
+// a long message gets smaller type rather than being cut off
+function fitMsg() {
+  const m = $('msg'), s = m.firstElementChild;
+  s.style.fontSize = '';
+  let px = parseFloat(getComputedStyle(s).fontSize);
+  while ((s.scrollWidth > m.clientWidth || s.offsetWidth > m.clientWidth) && px > 10) s.style.fontSize = (px -= 0.5) + 'px';
+}
+function message() {
+  const tk = shown(), t = T();
+  if (note) return setMsg(note, noteTone);
+  if (inPlay() && tk) {
+    const n = tk.open.filter(Boolean).length;
+    return setMsg(n ? `${n} of ${tk.open.length} spots uncovered` : 'Scratch the foil, or press Reveal all');
+  }
+  if (S.credit < 100) return setMsg('Out of credit: reset it for free below');
+  if (S.credit < t.price) return setMsg(notEnough(), 'lose');
+  setMsg(`Press Buy to get a ${t.name} ticket for ${fmt(t.price)}`);
+}
+function render() {
+  const t = T(), live = inPlay();
+  document.querySelectorAll('.pick').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.t === S.theme));
+    b.disabled = busy || (live && b.dataset.t !== S.tk.theme);
+  });
+  $('vCredit').textContent = fmt(S.credit);
+  $('vPrice').textContent = fmt(t.price);
+  const l = $('vLast');
+  l.textContent = S.last == null ? '\u2014' : fmt(S.last);
+  l.classList.toggle('pos', S.last > 0);
+  for (const b of document.querySelectorAll('#panel b')) fitVal(b);
+  $('buyPrice').textContent = fmt(t.price);
+  $('buy').disabled = busy || live || S.credit < t.price;
+  $('reveal').disabled = busy || !live;
+  const broke = !live && S.credit < 100;
+  for (const [id, on] of [['playCtl', !broke], ['brokeCtl', broke]]) { $(id).classList.toggle('off', !on); $(id).inert = !on; }
+  message();
+  // a note is shown once: the next change of state replaces it
+  note = ''; noteTone = '';
+}
+// a long amount shrinks to fit its box instead of being cut off
+function fitVal(b) {
+  b.style.fontSize = '';
+  let px = parseFloat(getComputedStyle(b).fontSize);
+  while (b.scrollWidth > b.clientWidth + 0.5 && px > 9) b.style.fontSize = (px -= 0.5) + 'px';
+}
+function bumpEl(el) { if (fast || RM.matches) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+function coins(n) {
+  if (fast || RM.matches) return;
+  const r = $('ticket').getBoundingClientRect(), fx = $('fx');
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i'); c.className = 'coin';
+    const x = r.left + r.width / 2, y = r.top + r.height * 0.55;
+    c.style.left = x - 9 + 'px'; c.style.top = y - 9 + 'px';
+    fx.append(c);
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, sp = 120 + Math.random() * 220;
+    const dx = Math.cos(ang) * sp, dy = Math.sin(ang) * sp;
+    c.animate([{ transform: 'translate(0,0) scale(.4) rotateY(0)', opacity: 1 },
+      { transform: `translate(${dx}px,${dy}px) scale(1) rotateY(360deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx * 1.2}px,${dy + 360}px) scale(.8) rotateY(720deg)`, opacity: 0 }],
+      { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)', delay: Math.random() * 120 }).onfinish = () => c.remove();
+  }
+}
+function renderMute() {
+  $('muteBtn').innerHTML = S.mute
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18.3 6.5a7.5 7.5 0 010 11"/></svg>';
+  $('muteBtn').setAttribute('aria-label', S.mute ? 'Sound off' : 'Sound on');
+  $('muteBtn').title = (S.mute ? 'Sound off' : 'Sound on') + ' (M)';
+}
+
+// ---------- menu ----------
+function renderMenu(confirming = false) {
+  const t = T(), live = inPlay();
+  $('nowPlaying').textContent = `Now playing: ${t.name} \u00b7 ${fmt(t.price)} a ticket \u00b7 win up to ${fmt(t.top)}` + (live ? ' \u00b7 ticket in play' : '');
+  // your results
+  let n = 0, sp = 0, won = 0;
+  const rows = E.ORDER.map(id => {
+    const x = S.stats[id]; n += x.n; sp += x.spent; won += x.won;
+    return `<tr><td>${E.T[id].name}</td><td>${x.n}</td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pct(x.won / x.spent) : '\u2014'}</td></tr>`;
+  });
+  $('resTable').innerHTML = '<tr><th>Ticket</th><th>Bought</th><th>Spent</th><th>Won</th><th>Your return</th></tr>' + rows.join('')
+    + `<tr class="tot"><td>All</td><td>${n}</td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pct(won / sp) : '\u2014'}</td></tr>`;
+  // tickets and odds
+  document.querySelectorAll('.tko').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tk === S.theme)); b.disabled = live && b.dataset.tk !== S.tk.theme; });
+  $('tkNote').textContent = live ? `Finish the ${E.T[S.tk.theme].name} ticket in play first to switch tickets.` : `${t.name}: ${t.short.toLowerCase()}. ${t.rule}`;
+  const s = E.stats(t.id);
+  $('oddsTitle').textContent = `${t.name} prizes and odds`;
+  $('oddsTable').innerHTML = '<tr><th>Prize</th><th>Odds</th><th>Chance</th></tr>'
+    + [...s.rows].reverse().map(r => `<tr><td>${fmt(r.prize)}</td><td>1 in ${oneIn(r.oneIn)}</td><td>${(r.p * 100).toFixed(4)}%</td></tr>`).join('')
+    + `<tr class="tot"><td>Any prize</td><td>1 in ${oneIn(s.oneIn)}</td><td>${(s.pWin * 100).toFixed(2)}%</td></tr>`;
+  $('oddsSum').innerHTML = `<b>Return to player ${pct(s.rtp)}</b>: on average ${fmt(Math.round(s.rtp * t.price))} of every ${fmt(t.price)} spent comes back as prizes; the other ${pct(1 - s.rtp)} is the house edge. ${pct(1 - s.pWin)} of tickets win nothing.`;
+  // credit
+  $('credReset').hidden = confirming; $('credConfirm').hidden = !confirming;
+  $('credReset').disabled = live || busy;
+  $('credNote').textContent = live ? `Finish the ticket in play first: its ${fmt(S.tk.price)} is already spent.`
+    : `You have ${fmt(S.credit)}. Credits are free; resetting sets yours to ${fmt(START)}. Your results stay as they are.`;
+  $('credAsk').textContent = `Set your credit from ${fmt(S.credit)} to ${fmt(START)}?`;
+  document.querySelectorAll('.foilopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.foil === S.foil)));
+  document.querySelectorAll('.brushopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.brush === S.brush)));
+}
+function buildStatic() {
+  $('picker').innerHTML = E.ORDER.map((id, i) => `<button class="pick" data-t="${id}" aria-pressed="false" aria-label="${E.T[id].name}, ${fmt(E.T[id].price)}" title="${E.T[id].name} (${i + 1})"><i>${ICON[id]}</i><span>${fmt(E.T[id].price)}</span></button>`).join('');
+  $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false"><em>${ICON[id]}</em>${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
+  $('rulesList').innerHTML = E.ORDER.map(id => {
+    const t = E.T[id], s = E.stats(id);
+    const extra = {
+      trio: 'Nine amounts. Only one amount can appear three times on a ticket.',
+      comet: 'Two winning numbers and eight of your numbers, all from 1 to 30. Each winning number can be matched once; a comet counts on its own.',
+      pearl: 'Twelve sea spots. Every pearl and every pair of twin pearls on the ticket pays.',
+      lantern: 'Three rows of three symbols, each with its prize box. The multiplier (\u00d71, \u00d72, \u00d73, \u00d75 or \u00d710) applies to the total of the winning rows; on a ticket with no winning row it has nothing to multiply.',
+      duel: 'Card order from low to high: 2, 3 \u2026 10, J, Q, K, A. Suits do not matter. Six of your cards against one dealer card.',
+    }[id];
+    return `<h4>${ICON[id]} ${t.name} \u00b7 ${fmt(t.price)}</h4><p>${t.rule} ${extra}</p><p>Top prize ${fmt(t.top)} \u00b7 any prize 1 in ${oneIn(s.oneIn)} \u00b7 return to player ${pct(s.rtp)} (exact).</p>`;
+  }).join('');
+}
+const mtabs = [...document.querySelectorAll('.mtab')];
+function showTab(id, focus) {
+  for (const b of mtabs) { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+  document.querySelectorAll('.mpanel').forEach(p => { p.hidden = p.id !== 'tab-' + id; });
+  $('menu').querySelector('.sheet').scrollTop = 0;
+}
+mtabs.forEach((b, i) => {
+  b.addEventListener('click', () => showTab(b.dataset.tab));
+  b.addEventListener('keydown', e => {
+    const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: mtabs.length - 1 }[e.key];
+    if (k === undefined) return;
+    e.preventDefault(); showTab(mtabs[(k + mtabs.length) % mtabs.length].dataset.tab, true);
+  });
+});
+function applyLook() {
+  document.documentElement.dataset.foil = S.foil;
+  if (cv) { delete cv.dataset.painted; sizeFoil(); }
+}
+
+// ---------- wiring ----------
+buildStatic();
+$('picker').addEventListener('click', e => { const b = e.target.closest('.pick'); if (b) setTheme(b.dataset.t); });
+$('tkOpts').addEventListener('click', e => { const b = e.target.closest('.tko'); if (b && setTheme(b.dataset.tk)) renderMenu(); });
+$('buy').onclick = buy;
+$('reveal').onclick = revealAll;
+$('reset').onclick = () => { if (S.credit < 100) doReset(); };
+document.querySelectorAll('.foilopt').forEach(b => b.addEventListener('click', () => {
+  // repainting would put foil back over spots half scratched, so the foil changes between tickets only
+  S.foil = b.dataset.foil; save();
+  document.documentElement.dataset.foil = S.foil;
+  if (!inPlay()) applyLook();
+  renderMenu();
+}));
+document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', () => { S.brush = b.dataset.brush; save(); renderMenu(); }));
+const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
+$('muteBtn').onclick = toggleMute;
+$('menuBtn').onclick = () => { renderMenu(); showTab('play'); $('menu').showModal(); };
+$('menuClose').onclick = () => $('menu').close();
+$('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu').close(); });
+$('credReset').onclick = () => { if (!inPlay()) { renderMenu(true); $('credYes').focus(); } };
+$('credNo').onclick = () => renderMenu();
+$('credYes').onclick = () => { if (doReset()) $('menu').close(); else renderMenu(); };
+$('statsReset').onclick = () => { for (const id of E.ORDER) S.stats[id] = blank(); save(); renderMenu(); };
+document.addEventListener('pointerup', e => { const b = e.target.closest && e.target.closest('button'); if (b && e.pointerType !== '') setTimeout(() => b.blur(), 0); });
+addEventListener('keydown', e => {
+  if ($('menu').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase(), onButton = e.target.closest && e.target.closest('button');
+  if (k === ' ' || k === 'enter') { if (onButton) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
+  if (k === 'r') { e.preventDefault(); return revealAll(); }
+  if (k === 'm') { e.preventDefault(); return toggleMute(); }
+  if (/^[1-5]$/.test(k)) { e.preventDefault(); if (!setTheme(E.ORDER[+k - 1])) setMsg(`Finish this ticket first: press Reveal all (R)`, ''); }
+});
+new ResizeObserver(() => { fit(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); }).observe($('stage'));
+
+document.documentElement.dataset.foil = S.foil;
+buildTicket(false);
+// a ticket that was fully uncovered but not yet paid when the page closed is paid now
+if (S.tk && !S.tk.paid && S.tk.open.every(Boolean)) finish();
+else if (inPlay() && S.tk.open.some(Boolean) && !note) note = 'Ticket restored after reload: spots already uncovered stay uncovered';
+render();
+renderMute();
+document.fonts?.ready.then(() => { if (cv) { delete cv.dataset.painted; fit(); } });
+
+if (TEST) window.__lf = {
+  get S() { return S; }, get busy() { return busy; }, E, save,
+  // fast: no motion and no waiting, so a test never waits on the clock
+  set fast(v) { fast = v; document.documentElement.classList.toggle('fast', !!v); },
+  // the next ticket bought prints this prize row (index into the ticket's table, or -1 for no prize) and way
+  force(tier, way = 0) { force = { tier, way }; },
+  // zone rectangles in page pixels, for driving the pointer
+  zones() { const r = cv.getBoundingClientRect(), k = dpr(); return rects.map(q => ({ x: r.left + q.x / k, y: r.top + q.y / k, w: q.w / k, h: q.h / k })); },
+  foilAt(i) { const q = rects[i]; const d = cx.getImageData(Math.round(q.x + q.w / 2), Math.round(q.y + q.h / 2), 1, 1).data; return d[3]; },
+};
+try { if ('serviceWorker' in navigator && !TEST && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+})();
+
+showVersion(document.getElementById('ver'));

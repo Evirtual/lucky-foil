@@ -1,0 +1,11 @@
+{
+  "name": "lucky-foil-5",
+  "private": true,
+  "description": "Lucky Foil 5: free-play scratch tickets PWA. Free credits only, no real money.",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "test:ui": "node tools/run-ui-tests.mjs",
+    "serve": "node tools/serve.mjs . 5193",
+    "kit": "node ../arcade-kit/sync.mjs ."
+  }
+}

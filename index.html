@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lucky Foil 5">
+<meta name="description" content="Lucky Foil 5: free-play scratch tickets with five tickets and their own rules. Exact odds shown. Free credits only, no real money.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Lucky Foil 5</title>
+<script>try{const o=JSON.parse(localStorage.getItem('luckyFoil5')||'{}'),d=document.documentElement;if(['silver','gold','copper','holo'].includes(o.foil))d.dataset.foil=o.foil}catch{}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <button class="icon" id="menuBtn" aria-label="Menu: tickets, odds, look, rules and credit" title="Menu: tickets, odds, look, rules and credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
+    <h1 class="brand" aria-label="Lucky Foil 5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.6 6 6.4.6-4.9 4.3 1.5 6.3L12 16.4l-5.6 3.3 1.5-6.3L3 9.1l6.4-.6z"/></svg><span>LUCKY FOIL</span><b>5</b></h1>
+    <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
+  </header>
+
+  <nav id="picker" role="group" aria-label="Tickets"></nav>
+
+  <main id="stage" aria-label="Scratch ticket">
+    <div id="ticket"></div>
+  </main>
+
+  <div id="msg" role="status" aria-live="polite"><span></span></div>
+
+  <div id="controls">
+    <div class="ctl" id="playCtl">
+      <button class="side" id="reveal" title="Reveal all (R)">Reveal all</button>
+      <button class="buy" id="buy" title="Buy a ticket (Space)"><span>BUY</span><small id="buyPrice">1.00</small></button>
+    </div>
+    <div class="ctl off" id="brokeCtl" inert>
+      <div class="ask">You are out of credit. Credits are free and have no cash value.</div>
+      <button class="wide" id="reset">Reset to 5,000.00</button>
+    </div>
+  </div>
+
+  <footer id="panel">
+    <div><small>Credit</small><b id="vCredit">5,000.00</b></div>
+    <div><small>Ticket</small><b id="vPrice">1.00</b></div>
+    <div><small id="lLast">Last win</small><b id="vLast">&mdash;</b></div>
+  </footer>
+</div>
+
+<div id="fx" aria-hidden="true"></div>
+
+<dialog id="menu" aria-labelledby="menuTitle">
+  <div class="sheet">
+    <button class="close" id="menuClose" aria-label="Close">&times;</button>
+    <h2 id="menuTitle">Menu</h2>
+    <div class="mtabs" role="tablist" aria-label="Menu sections">
+      <button class="mtab" id="mt-play" role="tab" data-tab="play" aria-controls="tab-play" aria-selected="true">Play</button>
+      <button class="mtab" id="mt-tickets" role="tab" data-tab="tickets" aria-controls="tab-tickets" aria-selected="false" tabindex="-1">Tickets</button>
+      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="false" tabindex="-1">Look</button>
+      <button class="mtab" id="mt-rules" role="tab" data-tab="rules" aria-controls="tab-rules" aria-selected="false" tabindex="-1">Rules</button>
+      <button class="mtab" id="mt-more" role="tab" data-tab="more" aria-controls="tab-more" aria-selected="false" tabindex="-1">More</button>
+    </div>
+    <section class="mpanel" id="tab-play" role="tabpanel" aria-labelledby="mt-play">
+      <p class="now" id="nowPlaying"></p>
+      <h3>Your results</h3>
+      <p>What actually happened on this device, ticket by ticket. These are your own results, not the odds: they swing a lot over a few tickets.</p>
+      <table class="res" id="resTable"></table>
+      <button class="side" id="statsReset">Clear my results</button>
+      <h3>Keys</h3>
+      <p><kbd>Space</kbd> or <kbd>Enter</kbd> buy &middot; <kbd>R</kbd> reveal all &middot; <kbd>1</kbd>&ndash;<kbd>5</kbd> pick a ticket &middot; <kbd>M</kbd> sound</p>
+    </section>
+    <section class="mpanel" id="tab-tickets" role="tabpanel" aria-labelledby="mt-tickets" hidden>
+      <h3>Pick a ticket</h3>
+      <div class="themes five" role="group" aria-label="Ticket" id="tkOpts"></div>
+      <p id="tkNote"></p>
+      <h3 id="oddsTitle">Prizes and odds</h3>
+      <table class="odds" id="oddsTable"></table>
+      <p id="oddsSum"></p>
+      <p>These figures are <b>exact</b>, not estimates: when you buy, the ticket's result is drawn from this table with a fresh random seed (your browser's <code>crypto.getRandomValues</code>), and every ticket is drawn on its own, so the odds never change with what came before. The engine tests check them with a simulation of 400,000 tickets of each kind.</p>
+    </section>
+    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look" hidden>
+      <h3>Scratch foil</h3>
+      <div class="themes" role="group" aria-label="Scratch foil">
+        <button class="theme foilopt" data-foil="silver" aria-pressed="true"><i></i>Silver</button>
+        <button class="theme foilopt" data-foil="gold" aria-pressed="false"><i></i>Gold</button>
+        <button class="theme foilopt" data-foil="copper" aria-pressed="false"><i></i>Copper</button>
+        <button class="theme foilopt" data-foil="holo" aria-pressed="false"><i></i>Holo</button>
+      </div>
+      <h3>Scratch with</h3>
+      <div class="themes two" role="group" aria-label="Scratch with">
+        <button class="theme brushopt" data-brush="coin" aria-pressed="true"><b>&#9679;</b>Coin<small>the edge of a coin</small></button>
+        <button class="theme brushopt" data-brush="wide" aria-pressed="false"><b>&#11044;</b>Wide<small>a bigger sweep</small></button>
+      </div>
+    </section>
+    <section class="mpanel" id="tab-rules" role="tabpanel" aria-labelledby="mt-rules" hidden>
+      <h3>How it works</h3>
+      <ul>
+        <li>Pick a ticket, press <b>Buy</b>, then scratch the foil with your finger or mouse, or press <b>Reveal all</b>.</li>
+        <li>The result is decided the moment you buy, like a printed paper ticket: scratching only uncovers it, and the order you scratch in changes nothing.</li>
+        <li>A spot counts as uncovered once most of its foil is gone; it then clears completely.</li>
+        <li>Your prize goes to your credit when the whole ticket is uncovered. Winning spots light up.</li>
+        <li>Finish a ticket before buying the next one or switching tickets.</li>
+        <li>Every prize on a ticket is added up: one ticket can win in more than one place.</li>
+      </ul>
+      <div id="rulesList"></div>
+    </section>
+    <section class="mpanel" id="tab-more" role="tabpanel" aria-labelledby="mt-more" hidden>
+      <h3>Credit</h3>
+      <p id="credNote"></p>
+      <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
+      <div id="credConfirm" hidden>
+        <p id="credAsk"></p>
+        <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
+      </div>
+      <h3>Free play</h3>
+      <p>Credits are free, have no cash value and can't be bought or paid out. Nothing here is a real lottery. Your credit, your ticket in play and your results are kept on this device only; a reload carries on with the same ticket (spots already uncovered stay uncovered).</p>
+      <p>Sounds by Kenney (kenney.nl), CC0. Scratch sound made in your browser.</p>
+      <p class="ver" id="ver"></p>
+    </section>
+  </div>
+</dialog>
+
+<script src="js/engine.js"></script>
+<script src="js/version.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

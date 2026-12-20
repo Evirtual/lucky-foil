@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Lucky Foil 5 - UI tests</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font:14px/1.4 system-ui,sans-serif;background:#111;color:#ddd;margin:16px}
+h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#999}
+table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;border-bottom:1px solid #333;vertical-align:top}
+.pass{color:#5ad17a}.fail{color:#ff6b6b;font-weight:600}
+#stage{position:fixed;right:8px;bottom:8px;border:1px solid #444;background:#000;transform-origin:100% 100%}
+#sum{font-weight:700;margin:8px 0}
+</style></head><body>
+<h1>Lucky Foil 5 &mdash; UI tests</h1>
+<p>Plays the real app in a frame through its <code>?test</code> hook, with tickets whose prize row is chosen by the test: buying, scratching
+with the pointer, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, and layout at 355&times;640,
+412&times;915 and 1280&times;800. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
+<div id="sum">Running&hellip;</div>
+<table id="out"></table>
+<iframe id="stage" title="app under test"></iframe>
+<script>
+const KEY = 'luckyFoil5';
+const backup = localStorage.getItem(KEY);
+const restore = () => backup == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, backup);
+addEventListener('pagehide', restore);   // leaving mid-run must not leave a test game behind
+const frame = document.getElementById('stage'), out = document.getElementById('out');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let W, errors = [];
+const $ = id => W.document.getElementById(id);
+const q = s => W.document.querySelector(s), qa = s => [...W.document.querySelectorAll(s)];
+const txt = id => $(id).textContent.trim();
+const ok = (c, m) => { if (!c) throw new Error(m); };
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
+const fresh = (over = {}) => JSON.stringify({ v: 1, credit: 500000, theme: 'trio', tk: null, foil: 'silver', brush: 'coin', mute: true, last: null, stats: {}, ...over });
+
+async function open(w, h, saved = fresh()) {
+  frame.style.width = w + 'px'; frame.style.height = h + 'px';
+  frame.style.transform = `scale(${Math.min(1, 320 / w, 460 / h)})`;
+  if (saved !== null) localStorage.setItem(KEY, saved);
+  await new Promise(r => { frame.onload = r; frame.src = '../index.html?test&t=' + Date.now(); });
+  W = frame.contentWindow; errors = [];
+  W.addEventListener('error', e => errors.push(e.message));
+  W.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  await W.document.fonts.ready;
+  W.__lf.fast = true;
+  await idle();
+}
+async function idle(max = 8000) {
+  const t = Date.now();
+  await sleep(20);
+  while (W.__lf.busy) { if (Date.now() - t > max) throw new Error('still busy after ' + max + 'ms'); await sleep(20); }
+  await sleep(20);
+}
+const click = async id => { const b = $(id); ok(!b.disabled, `#${id} is disabled`); ok(!b.closest('.off'), `#${id} is hidden`); b.click(); await idle(); };
+const key = async k => { W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true })); await idle(); };
+const visible = id => !$(id).classList.contains('off');
+const S = () => W.__lf.S, E = () => W.__lf.E;
+const credit = () => S().credit;
+const money = c => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pick = async id => { q(`.pick[data-t="${id}"]`).click(); await idle(); };
+// buy the current ticket with this prize row (-1: no prize)
+const buyWith = async (tier, way = 0) => { W.__lf.force(tier, way); await click('buy'); };
+// rub a zone with the pointer, side to side, the way a finger would
+async function scratch(i, passes = 7) {
+  const cv = $('foil'), z = W.__lf.zones()[i];
+  const ev = (type, x, y) => cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, buttons: 1 }));
+  ev('pointerdown', z.x + 2, z.y + 2);
+  for (let p = 0; p <= passes; p++) {
+    const y = z.y + z.h * p / passes;
+    ev('pointermove', z.x + 1, y); ev('pointermove', z.x + z.w - 1, y);
+  }
+  ev('pointerup', z.x + z.w / 2, z.y + z.h / 2);
+  await idle();
+}
+
+const results = [];
+async function t(name, fn) {
+  const row = out.insertRow();
+  try { await fn(); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); row.innerHTML = `<td class="pass">pass</td><td>${name}</td><td></td>`; results.push(true); }
+  catch (e) { row.innerHTML = `<td class="fail">FAIL</td><td>${name}</td><td>${String(e.message).replace(/</g, '&lt;')}</td>`; results.push(false); console.error(name, e); }
+}
+
+// ---- layout checks ----
+const rect = el => el.getBoundingClientRect();
+const inside = (a, b, pad = 0.5) => a.left >= b.left - pad && a.right <= b.right + pad && a.top >= b.top - pad && a.bottom <= b.bottom + pad;
+const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+const mid = r => (r.left + r.right) / 2;
+function checkLayout(label) {
+  const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
+  ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
+  const view = { left: 0, top: 0, right: vw, bottom: vh };
+  const parts = ['.top', '#picker', '#stage', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
+  for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
+    ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
+  const tk = rect($('ticket')), st = rect($('stage')), axis = mid(rect(q('.top')));
+  ok(inside(tk, st, 1), `${label}: the ticket leaves its space`);
+  ok(tk.width >= Math.min(260, vw - 40) || tk.height >= st.height - 2, `${label}: ticket only ${tk.width.toFixed(0)}px wide`);
+  // symmetric and centred
+  for (const s of ['.brand>span', '#picker', '#ticket', '#controls', '#panel', '.tn', '.play'])
+    ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
+  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'muteBtn'])
+    ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
+  // the foil canvas covers the play area exactly; every spot sits inside it and no two touch
+  const play = rect(q('.play')), cv = rect($('foil'));
+  ok(Math.abs(cv.width - play.width) < 1 && Math.abs(cv.height - play.height) < 1, `${label}: foil does not cover the play area`);
+  const zs = qa('.z').map(z => [z, rect(z)]);
+  for (const [z, r] of zs) {
+    ok(inside(r, play, 1), `${label}: spot ${z.dataset.i} leaves the play area`);
+    for (const c of z.children) ok(inside(rect(c), r, 1), `${label}: "${c.textContent}" spills out of spot ${z.dataset.i}`);
+  }
+  for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) ok(!overlap(zs[i][1], zs[j][1]), `${label}: spots ${i} and ${j} overlap`);
+  for (const s of ['.tn', '.tu', '.tf']) { const e = q(s); ok(inside(rect(e), tk, 1) && e.scrollWidth <= e.clientWidth + 1, `${label}: ${s} "${e.textContent}" is cut off`); }
+  { const e = q('.tr'); ok(e.scrollHeight <= e.clientHeight + 2, `${label}: the rule line is cut off`); }
+  for (const b of qa('#panel b, .pick span, .buy span, .buy small, #reveal'))
+    ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
+  const m = $('msg').firstElementChild;
+  ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
+  for (const b of qa('.ctl:not(.off) button, .pick')) ok(inside(rect(b), view), `${label}: button ${b.id || b.textContent} off screen`);
+  // tap targets: at least 40px tall
+  for (const b of qa('.ctl:not(.off) button, .pick, .icon')) ok(rect(b).height >= 40, `${label}: ${b.id || b.textContent} is only ${rect(b).height.toFixed(0)}px tall`);
+}
+const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
+
+(async () => {
+  // Opened from disk (or a host that isolates frames) the page can't reach into the app frame, so no test
+  // could run. Say that instead of reporting failures that aren't about the app.
+  let blocked = location.protocol === 'file:' ? 'it was opened as a file' : '';
+  if (!blocked) {
+    try { await open(412, 915); void W.document.body; if (!W.__lf) blocked = 'the app\u2019s ?test hook is missing'; }
+    catch (e) { blocked = 'the browser blocks access to the app frame (' + e.name + ')'; }
+  }
+  if (blocked) {
+    restore();
+    const sum = document.getElementById('sum');
+    sum.className = 'fail';
+    sum.innerHTML = `Not run: ${blocked}. Nothing was tested. Run <code>npm run serve</code> and open
+      <a href="http://127.0.0.1:5193/tests/ui.html">http://127.0.0.1:5193/tests/ui.html</a>.`;
+    document.title = 'UI tests not run';
+    return;
+  }
+
+  await t('first visit: 5,000.00 credit, Cherry Trio, five tickets to pick, Buy ready, nothing to reveal', async () => {
+    eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vPrice'), '1.00', 'ticket price'); eq(txt('vLast'), '\u2014', 'last win');
+    eq(qa('.pick').length, 5, 'tickets in the picker');
+    eq(qa('.pick').map(b => b.querySelector('span').textContent).join(' '), '1.00 2.00 3.00 5.00 10.00', 'prices');
+    eq(q('.pick[aria-pressed=true]').dataset.t, 'trio', 'Cherry Trio picked');
+    eq(txt('ticket').slice(0, 11), 'CHERRY TRIO', 'ticket name');
+    ok(!$('buy').disabled && $('reveal').disabled, 'Buy on, Reveal all off');
+    eq(txt('msg'), 'Press Buy to get a Cherry Trio ticket for 1.00', 'message');
+    eq(qa('.z').length, 9, 'nine spots'); ok(qa('.z').every(z => z.textContent === ''), 'nothing printed before buying');
+    ok(W.__lf.foilAt(4) > 200, 'covered by foil');
+  });
+
+  await t('Menu: tabs Play, Tickets, Look, Rules, More; arrow keys; exact odds; version line at the bottom of More', async () => {
+    $('menuBtn').click(); await sleep(30);
+    eq(qa('.mtab').map(b => b.textContent).join(), 'Play,Tickets,Look,Rules,More', 'tabs');
+    const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
+    eq(shown(), 'tab-play', 'opens on Play');
+    ok(/^Now playing: Cherry Trio \u00b7 1\.00 a ticket \u00b7 win up to 5,000\.00$/.test(txt('nowPlaying')), txt('nowPlaying'));
+    q('#mt-play').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-tickets', 'arrow key to Tickets');
+    eq(qa('.tko').length, 5, 'five tickets to pick');
+    ok(/Return to player 59\.00%/.test(txt('oddsSum')), txt('oddsSum'));
+    ok(/1 in 4\.45/.test(txt('oddsTable')) && /5,000\.00/.test(txt('oddsTable')), 'odds table');
+    ok(/exact/.test(txt('tab-tickets')), 'labelled exact');
+    q('#mt-more').click(); eq(shown(), 'tab-more', 'More');
+    const more = q('#tab-more'), ver = $('ver');
+    ok(more.lastElementChild === ver, 'version line is last in More');
+    await sleep(150);
+    ok(/^Version/.test(ver.textContent), 'version text: ' + ver.textContent);
+    $('menuClose').click();
+  });
+
+  await t('buy: price taken, the ticket is printed under foil, Reveal all on, other tickets locked', async () => {
+    await buyWith(-1);
+    eq(credit(), 499900, 'credit after buying'); eq(txt('vCredit'), '4,999.00', 'credit shown');
+    ok($('buy').disabled && !$('reveal').disabled, 'Buy off, Reveal all on');
+    ok(qa('.pick').filter(b => b.disabled).length === 4, 'the other four tickets are locked');
+    ok(qa('.z').every(z => z.textContent !== '' && z.getAttribute('aria-hidden') === 'true'), 'printed, hidden under the foil');
+    for (let i = 0; i < 9; i++) ok(W.__lf.foilAt(i) > 200, 'spot ' + i + ' covered');
+    ok(/^No\. 11-\d{4}-\d{6}$/.test(q('.tf span').textContent), 'ticket number: ' + q('.tf span').textContent);
+    eq(txt('msg'), 'Scratch the foil, or press Reveal all', 'message');
+    eq(S().stats.trio.n, 1, 'counted in your results');
+  });
+
+  await t('scratch with the pointer: a rubbed spot uncovers and clears; untouched spots stay covered', async () => {
+    await scratch(0);
+    eq(S().tk.open[0], true, 'spot 0 open');
+    eq(W.__lf.foilAt(0), 0, 'its foil is gone');
+    ok(W.__lf.foilAt(8) > 200, 'spot 8 still covered');
+    ok(S().tk.open.slice(1).every(o => !o), 'only one spot open');
+    eq(txt('msg'), '1 of 9 spots uncovered', 'progress message');
+    ok(q('.z[data-i="0"]').getAttribute('aria-hidden') === null, 'readable once uncovered');
+    // a short tap on the edge of a spot is not enough to count
+    const z = W.__lf.zones()[4], cv = $('foil');
+    cv.dispatchEvent(new W.PointerEvent('pointerdown', { clientX: z.x + 3, clientY: z.y + 3, pointerId: 8, bubbles: true }));
+    cv.dispatchEvent(new W.PointerEvent('pointerup', { clientX: z.x + 3, clientY: z.y + 3, pointerId: 8, bubbles: true })); await idle();
+    eq(S().tk.open[4], false, 'a tap does not uncover a spot');
+  });
+
+  await t('Reveal all on a losing ticket: nothing paid, said plainly', async () => {
+    await click('reveal');
+    ok(S().tk.paid && S().tk.open.every(Boolean), 'all uncovered');
+    eq(credit(), 499900, 'no prize'); eq(txt('vLast'), '0.00', 'last win 0.00');
+    eq(txt('msg'), 'No prize on this ticket', 'message');
+    eq(qa('.z.hit').length, 0, 'nothing lit');
+    ok(!$('buy').disabled && $('reveal').disabled && qa('.pick').every(b => !b.disabled), 'ready for the next ticket');
+  });
+
+  await t('a win is paid when the last spot is scratched, and the winning spots light up', async () => {
+    await buyWith(3);                                   // 10.00 three times
+    for (let i = 0; i < 9; i++) await scratch(i);
+    ok(S().tk.paid, 'paid after the last spot');
+    eq(credit(), 499900 - 100 + 1000, 'credit: paid 10.00');
+    eq(txt('vCredit'), '5,008.00', 'credit shown'); eq(txt('vLast'), '10.00', 'last win');
+    eq(qa('.z.hit').length, 3, 'three amounts lit'); ok(qa('.z.hit').every(z => z.textContent.includes('10.00')), 'the three 10.00');
+    ok(/Winner! This ticket pays 10\.00/.test(txt('msg')), txt('msg')); ok($('msg').className === 'win', 'win tone');
+    eq(S().stats.trio.won, 1000, 'results: won');
+  });
+
+  await t('not enough credit: Buy is off and says why; a cheaper ticket still works; at 0 the reset shows', async () => {
+    await open(412, 915, fresh({ credit: 250 }));
+    await pick('duel');
+    ok($('buy').disabled, 'cannot buy High Card Duel');
+    eq(txt('msg'), 'Not enough credit: High Card Duel costs 10.00, you have 2.50', 'message');
+    await key(' ');
+    eq(credit(), 250, 'Space did not buy');
+    await pick('comet'); ok(!$('buy').disabled, 'Comet Numbers at 2.00 can be bought');
+    await buyWith(-1); await click('reveal');
+    eq(credit(), 50, 'left with 0.50');
+    ok(!visible('playCtl') && visible('brokeCtl'), 'out of credit: reset offered');
+    ok(/out of credit, reset it for free below/.test(txt('msg')), txt('msg'));
+    await click('reset');
+    eq(credit(), 500000, 'back to 5,000.00'); eq(txt('vCredit'), '5,000.00', 'shown');
+    ok(visible('playCtl') && !visible('brokeCtl'), 'Buy back');
+  });
+
+  for (const [n, id] of ORDER.entries()) {
+    await t(`ticket ${n + 1}: ${id}: its own look and rules; every prize row pays what the face shows`, async () => {
+      await open(412, 915, fresh({ credit: 10000000 }));
+      await key(String(n + 1));
+      const tt = E().T[id];
+      eq(q('#ticket').dataset.t, id, 'ticket shown'); eq(q('.tn').textContent, tt.name.toUpperCase(), 'name');
+      eq(txt('vPrice'), money(tt.price), 'price in the panel');
+      ok(q('.tu').textContent.includes('Win up to ' + money(tt.top)), 'top prize on the ticket');
+      eq(q('.tr').textContent, tt.rule, 'rule printed on the ticket');
+      const bg = W.getComputedStyle($('ticket')).backgroundImage;
+      ok(bg !== 'none', 'has its own colours');
+      for (let tier = -1; tier < tt.tiers.length; tier++) {
+        const before = credit();
+        await buyWith(tier, tier >= 0 ? tt.tiers[tier].ways.length - 1 : 0);
+        await click('reveal');
+        const prize = tier < 0 ? 0 : tt.tiers[tier].prize;
+        eq(credit() - before, prize - tt.price, `row ${tier}: credit change`);
+        eq(txt('vLast'), money(prize), `row ${tier}: last win`);
+        ok(tier < 0 ? qa('.z.hit').length === 0 : qa('.z.hit').length > 0, `row ${tier}: lit spots`);
+      }
+      eq(S().stats[id].n, tt.tiers.length + 1, 'tickets counted');
+      $('menuBtn').click(); await sleep(20); q('#mt-tickets').click();
+      const s = E().stats(id);
+      ok(txt('oddsSum').includes('Return to player ' + (s.rtp * 100).toFixed(2) + '%'), 'odds tab shows this ticket: ' + txt('oddsSum'));
+      eq(q('.tko[aria-pressed=true]').dataset.tk, id, 'picked in the Menu');
+      $('menuClose').click();
+    });
+  }
+
+  await t('reload keeps credit, the ticket in play and its uncovered spots; paying happens once', async () => {
+    await open(412, 915, fresh());
+    await pick('pearl');
+    await buyWith(0);                                    // 3.00
+    const serial = q('.tf span').textContent;
+    await scratch(2);
+    await open(412, 915, null);                          // reload, keeping what was saved
+    eq(credit(), 500000 - 300, 'credit kept');
+    eq(q('#ticket').dataset.t, 'pearl', 'same ticket kind'); eq(q('.tf span').textContent, serial, 'same ticket');
+    eq(S().tk.open[2], true, 'uncovered spot stays uncovered'); eq(W.__lf.foilAt(2), 0, 'and clear');
+    ok(W.__lf.foilAt(5) > 200, 'others still covered');
+    ok(/Ticket restored after reload/.test(txt('msg')), txt('msg'));
+    ok(qa('.pick').filter(b => b.disabled).length === 4, 'still locked to this ticket');
+    await click('reveal');
+    eq(credit(), 500000, 'paid 3.00');
+    await open(412, 915, null);
+    eq(credit(), 500000, 'not paid again after another reload');
+    ok(S().tk.paid && qa('.z.hit').length > 0, 'the finished ticket is still shown with its win');
+  });
+
+  await t('a damaged saved ticket is not played: its price goes back', async () => {
+    const tk = { theme: 'lantern', seed: 1, price: 500, prize: 999999, tier: 2, zones: [], open: [], paid: false };
+    await open(412, 915, fresh({ credit: 1000, tk, theme: 'lantern' }));
+    eq(credit(), 1500, 'price returned');
+    eq(S().tk, null, 'no ticket');
+    ok(/could not be read: its price 5\.00 was returned/.test(txt('msg')), txt('msg'));
+  });
+
+  await t('keys: Space buys, R reveals all, 1-5 pick a ticket (not while one is in play), M sound', async () => {
+    await open(412, 915, fresh());
+    await key('3'); eq(S().theme, 'pearl', '3 picks Pearl Diver');
+    W.__lf.force(-1); await key(' ');
+    ok(S().tk && !S().tk.paid, 'Space bought');
+    await key('1'); eq(S().theme, 'pearl', 'no switching mid-ticket');
+    ok(/Finish this ticket first/.test(txt('msg')), txt('msg'));
+    await key('r'); ok(S().tk.paid, 'R revealed all');
+    await key('m'); eq(S().mute, false, 'M toggles sound'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'label');
+  });
+
+  await t('credit reset in More asks first, and is blocked while a ticket is in play', async () => {
+    await open(412, 915, fresh({ credit: 123456 }));
+    await buyWith(-1);
+    $('menuBtn').click(); await sleep(20); q('#mt-more').click();
+    ok($('credReset').disabled, 'blocked mid-ticket'); ok(/Finish the ticket in play first/.test(txt('credNote')), txt('credNote'));
+    $('menuClose').click(); await click('reveal');
+    $('menuBtn').click(); await sleep(20); q('#mt-more').click();
+    $('credReset').click(); await sleep(20);
+    ok($('credReset').hidden && !$('credConfirm').hidden, 'confirm step shown');
+    eq(txt('credAsk'), 'Set your credit from 1,233.56 to 5,000.00?', 'asks with both numbers');
+    $('credNo').click(); await sleep(20);
+    eq(credit(), 123356, 'Cancel keeps it'); ok(!$('credReset').hidden, 'back to the button');
+    $('credReset').click(); await sleep(20); $('credYes').click(); await idle();
+    eq(credit(), 500000, 'reset'); ok(!$('menu').open, 'menu closed');
+    ok(/Credit reset: 1,233\.56 \u2192 5,000\.00/.test(txt('msg')), txt('msg'));
+    eq(S().stats.trio.n, 1, 'results kept');
+  });
+
+  await t('Look: foil colour and scratch tool are kept', async () => {
+    await open(412, 915, fresh());
+    $('menuBtn').click(); await sleep(20); q('#mt-look').click();
+    q('.foilopt[data-foil="gold"]').click(); q('.brushopt[data-brush="wide"]').click(); await sleep(20);
+    eq(W.document.documentElement.dataset.foil, 'gold', 'gold foil'); eq(S().brush, 'wide', 'wide brush');
+    $('menuClose').click();
+    await open(412, 915, null);
+    eq(S().foil, 'gold', 'kept after reload'); eq(W.document.documentElement.dataset.foil, 'gold', 'applied before paint');
+  });
+
+  for (const [w, h] of [[355, 640], [412, 915], [1280, 800]]) {
+    await t(`layout ${w}\u00d7${h}: every ticket covered and uncovered, with the Menu`, async () => {
+      await open(w, h, fresh({ credit: 10000000 }));
+      checkLayout('first visit');
+      for (const id of ORDER) {
+        await pick(id);
+        checkLayout(id + ' waiting');
+        const tt = E().T[id];
+        await buyWith(tt.tiers.length - 1);             // the top prize: the widest amounts
+        checkLayout(id + ' bought');
+        await click('reveal');
+        checkLayout(id + ' top prize uncovered');
+        await buyWith(-1); await click('reveal');
+        checkLayout(id + ' no prize');
+      }
+      $('menuBtn').click(); await sleep(50);
+      const sheet = rect(q('#menu .sheet'));
+      ok(sheet.top >= 0 && sheet.bottom <= W.innerHeight + 1 && sheet.left >= 0 && sheet.right <= W.innerWidth + 1, 'menu sheet fits the screen');
+      ok(new Set(qa('.mtab').map(b => Math.round(rect(b).top))).size === 1 && qa('.mtab').every(b => inside(rect(b), sheet)), 'menu tabs fit on one row');
+      for (const tb of qa('.mtab')) {
+        tb.click(); await sleep(20);
+        for (const b of qa('.mpanel:not([hidden]) .theme, .mpanel:not([hidden]) table')) { b.scrollIntoView({ block: 'nearest' }); ok(inside(rect(b), rect(q('#menu .sheet'))), 'menu item fits: ' + b.textContent.slice(0, 40)); }
+      }
+      $('menuClose').click();
+    });
+  }
+
+  restore();
+  const pass = results.filter(Boolean).length;
+  const sum = document.getElementById('sum');
+  sum.textContent = `${pass} / ${results.length} passed`;
+  sum.className = pass === results.length ? 'pass' : 'fail';
+  document.title = sum.textContent;
+})();
+</script>
+</body></html>

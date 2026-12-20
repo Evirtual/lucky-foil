@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Lucky Foil 5 - icon maker</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>body{background:#222;color:#ddd;font:14px system-ui;margin:16px}canvas{margin:6px;vertical-align:top;background:#444}</style>
+</head><body>
+<p>Draws the app icons. With <code>?save</code> and <code>npm run serve</code> running, it writes them into the project.</p>
+<div id="out"></div>
+<script>
+function star(g, x, y, r) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  g.closePath();
+}
+function draw(size, maskable) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), s = size;
+  const bg = g.createRadialGradient(s * .5, s * .3, 0, s * .5, s * .5, s * .75);
+  bg.addColorStop(0, '#4a3485'); bg.addColorStop(.55, '#221846'); bg.addColorStop(1, '#0b0a14');
+  g.fillStyle = bg;
+  if (maskable) g.fillRect(0, 0, s, s); else { g.beginPath(); g.roundRect(0, 0, s, s, s * .2); g.fill(); }
+  if (!maskable) { g.lineWidth = s * .018; g.strokeStyle = '#f5c45188'; g.beginPath(); g.roundRect(s * .03, s * .03, s * .94, s * .94, s * .18); g.stroke(); }
+  const k = maskable ? .74 : 1;
+  g.save(); g.translate(s / 2, s / 2); g.scale(k, k); g.rotate(-.12);
+  // the ticket
+  const w = s * .62, h = s * .76;
+  g.shadowColor = '#000a'; g.shadowBlur = s * .05; g.shadowOffsetY = s * .02;
+  const tg = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); tg.addColorStop(0, '#ff5c7a'); tg.addColorStop(1, '#a3123c');
+  g.fillStyle = tg; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, s * .05); g.fill(); g.shadowColor = 'transparent';
+  g.lineWidth = s * .012; g.strokeStyle = '#ffffff60'; g.stroke();
+  g.fillStyle = '#ffe39a'; g.font = `${s * .1}px Bungee`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('LUCKY', 0, -h * .36);
+  // the scratch area: paper with a gold star, foil still over the lower right
+  const ax = -w * .38, ay = -h * .22, aw = w * .76, ah = h * .62;
+  g.fillStyle = '#fff6dc'; g.beginPath(); g.roundRect(ax, ay, aw, ah, s * .03); g.fill();
+  const sg = g.createLinearGradient(0, ay, 0, ay + ah); sg.addColorStop(0, '#ffe39a'); sg.addColorStop(1, '#d99a24');
+  g.fillStyle = sg; star(g, ax + aw * .42, ay + ah * .42, aw * .3); g.fill();
+  g.lineWidth = s * .01; g.strokeStyle = '#a8700f'; g.stroke();
+  g.save(); g.beginPath(); g.roundRect(ax, ay, aw, ah, s * .03); g.clip();
+  const fg = g.createLinearGradient(ax, ay, ax + aw, ay + ah); fg.addColorStop(0, '#f2f4f7'); fg.addColorStop(.4, '#a9b0bb'); fg.addColorStop(.65, '#d9dde3'); fg.addColorStop(1, '#7d8592');
+  g.fillStyle = fg;
+  g.beginPath(); g.moveTo(ax + aw * .55, ay + ah); g.bezierCurveTo(ax + aw * .62, ay + ah * .7, ax + aw * .9, ay + ah * .62, ax + aw, ay + ah * .45);
+  g.lineTo(ax + aw, ay + ah); g.closePath(); g.fill();
+  g.restore();
+  // a coin, mid-scratch
+  const cg = g.createRadialGradient(w * .3, h * .36, 0, w * .3, h * .38, s * .12);
+  cg.addColorStop(0, '#fff6cc'); cg.addColorStop(.4, '#ffe39a'); cg.addColorStop(.8, '#f5c451'); cg.addColorStop(1, '#b07a18');
+  g.shadowColor = '#000a'; g.shadowBlur = s * .03; g.fillStyle = cg; g.beginPath(); g.arc(w * .32, h * .38, s * .11, 0, 7); g.fill(); g.shadowColor = 'transparent';
+  g.lineWidth = s * .012; g.strokeStyle = '#a0701a'; g.stroke();
+  g.fillStyle = '#7a5212'; g.font = `${s * .1}px Bungee`; g.fillText('5', w * .32, h * .385);
+  g.restore();
+  return c;
+}
+const SETS = [['icon-192', 192, false], ['icon-512', 512, false], ['icon-maskable-512', 512, true], ['apple-touch-icon', 180, true]];
+document.fonts.load('40px Bungee').then(async () => {
+  const save = new URLSearchParams(location.search).has('save');
+  const log = [];
+  for (const [name, size, mask] of SETS) {
+    const c = draw(size, mask); c.title = name; document.getElementById('out').append(c);
+    if (save) {
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      const res = await fetch('/__icon/' + name + '.png', { method: 'PUT', body: blob });
+      log.push(name + ': ' + res.status);
+    }
+  }
+  document.title = save ? 'saved ' + log.join(', ') : 'drawn';
+});
+</script>
+</body></html>
