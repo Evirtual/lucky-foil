@@ -113,7 +113,13 @@ const LAYOUT = {
   lantern: ['Three alike in a row win its prize', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'Multiplier', 'mult'],
   duel: ['Dealer', 'dealer', 'Your cards', ...Array(6).fill('hand'), 'Bonus', 'bonus'],
 };
-let cv = null, cx = null, rects = [];
+let cv = null, cx = null, rects = [], labs = [];
+function barcode(seed) {
+  const r = E.rng32(seed || 7);
+  let x = 0, bars = '';
+  while (x < 96) { const w = 0.6 + Math.floor(r() * 3) * 0.7; if (r() < 0.55) bars += `<rect x="${x.toFixed(1)}" width="${w.toFixed(1)}" height="20"/>`; x += w + 0.5 + r() * 1.1; }
+  return `<svg class="bc" viewBox="0 0 98 20" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
+}
 function buildTicket(anim) {
   const t = T(), tk = shown(), el = $('ticket');
   el.dataset.t = t.id;
@@ -125,10 +131,11 @@ function buildTicket(anim) {
     return `<div class="z ${cls[0]}" data-i="${k}"${col}${tk && tk.open[k] ? '' : ' aria-hidden="true"'}>${zoneHTML(z)}</div>`;
   }).join('');
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
-    <div class="tu"><b>${fmt(t.price)}</b><span>Win up to ${fmt(t.top)}</span></div>
+    <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
     <p class="tr">${t.rule}</p>
-    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<canvas id="foil" aria-label="${tk ? 'Scratch foil: rub to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
-    <div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div>`;
+    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
+    <div class="tear" aria-hidden="true"></div>
+    <div class="stub">${barcode(tk ? tk.seed : 0)}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
   cv = $('foil'); cx = cv.getContext('2d', { willReadFrequently: true });
   wireFoil();
   fit();
@@ -140,6 +147,8 @@ function fit() {
   const st = $('stage').getBoundingClientRect();
   const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.76, 470)));
   document.documentElement.style.setProperty('--tw', tw + 'px');
+  const tear = $('ticket').querySelector('.tear');
+  if (tear) $('ticket').style.setProperty('--ty', tear.offsetTop + 'px');
   sizeFoil();
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
@@ -147,7 +156,9 @@ function sizeFoil() {
   if (!cv) return;
   const play = $('play'), r = play.getBoundingClientRect(), k = dpr();
   const w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
-  rects = [...play.querySelectorAll('.z')].map(z => { const q = z.getBoundingClientRect(); return { x: (q.left - r.left) * k, y: (q.top - r.top) * k, w: q.width * k, h: q.height * k }; });
+  const box = el => { const q = el.getBoundingClientRect(); return { x: (q.left - r.left) * k, y: (q.top - r.top) * k, w: q.width * k, h: q.height * k, el }; };
+  rects = [...play.querySelectorAll('.z')].map(box);
+  labs = [...play.querySelectorAll('.lab')].map(box);
   // keep what was already scratched when the size changes
   let old = null;
   if (cv.width > 1 && cv.dataset.painted && (cv.width !== w || cv.height !== h)) { old = document.createElement('canvas'); old.width = cv.width; old.height = cv.height; old.getContext('2d').drawImage(cv, 0, 0); }
@@ -159,24 +170,57 @@ function sizeFoil() {
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function paintFoil() {
   const tk = shown(), cs = getComputedStyle(document.documentElement), c = n => cs.getPropertyValue(n).trim();
-  const k = dpr(), tw = parseFloat(cs.getPropertyValue('--tw')) * k;
-  cx.clearRect(0, 0, cv.width, cv.height);
-  rects.forEach((q, i) => {
-    if (tk && tk.open[i]) return;
-    const g = cx.createLinearGradient(q.x, q.y, q.x + q.w, q.y + q.h);
-    g.addColorStop(0, c('--fo1')); g.addColorStop(0.38, c('--fo2')); g.addColorStop(0.62, c('--fo3')); g.addColorStop(1, c('--fo4'));
-    cx.fillStyle = g; rr(cx, q.x - 1, q.y - 1, q.w + 2, q.h + 2, tw * 0.025); cx.fill();
-    cx.save(); cx.clip();
-    // grain and a faint printed pattern, so it reads as foil
-    for (let n = 0; n < q.w * q.h / (90 * k * k); n++) {
-      cx.fillStyle = Math.random() < 0.5 ? '#ffffff40' : '#00000022';
-      cx.fillRect(q.x + Math.random() * q.w, q.y + Math.random() * q.h, k, k);
-    }
-    cx.fillStyle = '#00000024'; cx.font = `400 ${Math.round(Math.min(q.w, q.h) * 0.42)}px Bungee, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    cx.fillText(tk ? '\u2605' : '?', q.x + q.w / 2, q.y + q.h / 2 + q.h * 0.04);
-    cx.restore();
-  });
+  const k = dpr(), tw = parseFloat(cs.getPropertyValue('--tw')) * k, W = cv.width, H = cv.height;
+  cx.clearRect(0, 0, W, H);
+  cv.classList.remove('gone');
   cv.dataset.painted = '1';
+  if (tk && tk.paid) return;
+  const g = cx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, c('--fo1')); g.addColorStop(0.3, c('--fo2')); g.addColorStop(0.5, c('--fo3')); g.addColorStop(0.75, c('--fo2')); g.addColorStop(1, c('--fo4'));
+  cx.fillStyle = g; rr(cx, 0, 0, W, H, tw * 0.03); cx.fill();
+  cx.save(); cx.clip();
+  // diagonal sheen, like light on metal
+  for (const [at, a] of [[0.22, 0.35], [0.3, 0.18], [0.68, 0.28]]) {
+    const sh = cx.createLinearGradient(0, 0, W, H);
+    sh.addColorStop(Math.max(0, at - 0.06), '#ffffff00'); sh.addColorStop(at, `rgba(255,255,255,${a})`); sh.addColorStop(Math.min(1, at + 0.06), '#ffffff00');
+    cx.fillStyle = sh; cx.fillRect(0, 0, W, H);
+  }
+  // grain
+  for (let n = 0; n < W * H / (70 * k * k); n++) {
+    cx.fillStyle = Math.random() < 0.5 ? '#ffffff44' : '#00000020';
+    cx.fillRect(Math.random() * W, Math.random() * H, k, k);
+  }
+  // a printed pattern of the ticket's sign, tilted, across the sheet
+  const step = tw * 0.12;
+  cx.fillStyle = '#00000016'; cx.font = `400 ${Math.round(tw * 0.05)}px Bungee, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.translate(W / 2, H / 2); cx.rotate(-0.35);
+  for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  // where each spot is, so you know where to scratch: a faint frame
+  cx.strokeStyle = '#0000002a'; cx.lineWidth = k;
+  rects.forEach(q => { rr(cx, q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1, tw * 0.025); cx.stroke(); });
+  // the labels, printed on the foil in dark ink
+  cx.fillStyle = '#2b2f38d0'; cx.font = `700 ${Math.round(tw * 0.03)}px Rubik, sans-serif`;
+  labs.forEach(q => { cx.fillText(q.el.textContent.toUpperCase().split('').join(String.fromCharCode(8202)), q.x + q.w / 2, q.y + q.h / 2); });
+  cx.restore();
+  if (!tk) {
+    // not bought yet: a stamp across the middle
+    cx.save(); cx.translate(W / 2, H / 2); cx.rotate(-0.12);
+    const fs = Math.round(tw * 0.085), tx = 'BUY TO PLAY';
+    cx.font = `400 ${fs}px Bungee, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const tw2 = cx.measureText(tx).width + fs;
+    cx.fillStyle = '#ffffffcc'; rr(cx, -tw2 / 2, -fs * 0.85, tw2, fs * 1.7, fs * 0.35); cx.fill();
+    cx.lineWidth = Math.max(2, fs * 0.08); cx.strokeStyle = '#8a1230'; cx.stroke();
+    cx.fillStyle = '#8a1230'; cx.fillText(tx, 0, fs * 0.06);
+    cx.restore();
+  } else rects.forEach((q, i) => { if (tk.open[i]) clearSpot(q); });
+}
+// take the foil off one spot, with a little margin and round corners
+function clearSpot(q, f = 1) {
+  const m = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * 0.008;
+  cx.save(); cx.globalCompositeOperation = 'destination-out';
+  rr(cx, q.x - m, q.y - m, (q.w + 2 * m) * f, q.h + 2 * m, Math.min(q.w, q.h) * 0.14); cx.fill();
+  cx.restore();
 }
 
 // ---------- scratching ----------
@@ -236,13 +280,13 @@ function openZone(i, wipe = false) {
   const z = $('play').querySelector(`.z[data-i="${i}"]`);
   if (z) z.removeAttribute('aria-hidden');
   if (!q) return Promise.resolve();
-  if (!wipe || fast || RM.matches) { cx.clearRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4); return Promise.resolve(); }
+  if (!wipe || fast || RM.matches) { clearSpot(q); return Promise.resolve(); }
   // a quick sweep from left to right
   return new Promise(res => {
     const t0 = performance.now(), dur = 170;
     const step = now => {
       const f = Math.min(1, (now - t0) / dur);
-      cx.clearRect(q.x - 2, q.y - 2, (q.w + 4) * f, q.h + 4);
+      clearSpot(q, f);
       if (f < 1) requestAnimationFrame(step); else res();
     };
     requestAnimationFrame(step);
@@ -253,15 +297,30 @@ async function revealAll() {
   if (!inPlay() || busy) return;
   busy = true; render();
   const tk = S.tk, left = tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
-  if (fast || RM.matches) left.forEach(i => openZone(i));
-  else {
+  if (!fast && !RM.matches) {
     play('tick', 0.3);
-    const all = [];
-    for (const i of left) { all.push(openZone(i, true)); await wait(55); }
-    await Promise.all(all);
+    await new Promise(res => {
+      const t0 = performance.now(), dur = 650, W = cv.width, H = cv.height;
+      const step = now => {
+        const f = Math.min(1, (now - t0) / dur), x = (W + H) * f;
+        cx.save(); cx.globalCompositeOperation = 'destination-out';
+        cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(x, 0); cx.lineTo(x - H, H); cx.lineTo(0, H); cx.closePath(); cx.fill();
+        cx.restore();
+        if (f < 1) requestAnimationFrame(step); else res();
+      };
+      requestAnimationFrame(step);
+    });
   }
+  left.forEach(i => openZone(i));
   busy = false;
   finish();
+}
+function dropFoil() {
+  if (!cv) return;
+  if (fast || RM.matches) { cx.clearRect(0, 0, cv.width, cv.height); return; }
+  const c = cv;
+  c.classList.add('gone');
+  setTimeout(() => { if (c === cv && c.classList.contains('gone')) { cx.clearRect(0, 0, c.width, c.height); c.classList.remove('gone'); } }, 450);
 }
 function markHits(pulse) {
   const tk = shown();
@@ -284,6 +343,7 @@ function finish() {
   const st = S.stats[tk.theme]; st.won += win; st.best = Math.max(st.best, win);
   save();
   markHits(true);
+  dropFoil();
   const t = E.T[tk.theme];
   if (win > 0) {
     const big = win >= t.price * 20;
@@ -525,6 +585,8 @@ if (TEST) window.__lf = {
   force(tier, way = 0) { force = { tier, way }; },
   // zone rectangles in page pixels, for driving the pointer
   zones() { const r = cv.getBoundingClientRect(), k = dpr(); return rects.map(q => ({ x: r.left + q.x / k, y: r.top + q.y / k, w: q.w / k, h: q.h / k })); },
+  // foil left at a point on the page (alpha 0-255), anywhere on the sheet
+  alphaAt(x, y) { const r = cv.getBoundingClientRect(), k = dpr(); return cx.getImageData(Math.round((x - r.left) * k), Math.round((y - r.top) * k), 1, 1).data[3]; },
   foilAt(i) { const q = rects[i]; const d = cx.getImageData(Math.round(q.x + q.w / 2), Math.round(q.y + q.h / 2), 1, 1).data; return d[3]; },
 };
 try { if ('serviceWorker' in navigator && !TEST && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}

@@ -37,25 +37,37 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .pick:not(:disabled):not([aria-pressed=true]):hover{transform:translateY(-1px)}
 
 /* the ticket: a fixed shape scaled to the space; every size inside follows --tw, its width */
-#stage{flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#ticket{position:relative;width:var(--tw);height:calc(var(--tw) / .76);display:flex;flex-direction:column;align-items:stretch;
-  padding:calc(var(--tw)*.045) calc(var(--tw)*.045) calc(var(--tw)*.03);gap:calc(var(--tw)*.018);border-radius:calc(var(--tw)*.045);
-  color:var(--tk-ink,#fff);background:var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
-  box-shadow:inset 0 0 0 calc(var(--tw)*.012) #ffffff40,inset 0 0 0 calc(var(--tw)*.02) #00000030,0 10px 30px #000b,0 2px 6px #0008}
+#stage{flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;filter:drop-shadow(0 10px 16px #000b) drop-shadow(0 2px 3px #0008);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#ticket{position:relative;width:var(--tw);height:calc(var(--tw) / .76);display:flex;flex-direction:column;align-items:stretch;--ty:88%;--nr:calc(var(--tw)*.04);
+  padding:calc(var(--tw)*.05) calc(var(--tw)*.05) calc(var(--tw)*.025);gap:calc(var(--tw)*.016);border-radius:calc(var(--tw)*.035);
+  color:var(--tk-ink,#fff);background:var(--paper),var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
+  box-shadow:inset 0 0 0 calc(var(--tw)*.014) var(--c2),inset 0 0 0 calc(var(--tw)*.02) #ffe39acc,inset 0 0 0 calc(var(--tw)*.026) #00000030;
+  -webkit-mask:radial-gradient(circle at 0 var(--ty),#0000 var(--nr),#000 calc(var(--nr) + .5px)) left/51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--ty),#0000 var(--nr),#000 calc(var(--nr) + .5px)) right/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 var(--ty),#0000 var(--nr),#000 calc(var(--nr) + .5px)) left/51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--ty),#0000 var(--nr),#000 calc(var(--nr) + .5px)) right/51% 100% no-repeat}
+:root{--paper:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
 /* perforated edge at the top, like a ticket torn from a roll */
-#ticket::before{content:"";position:absolute;left:6%;right:6%;top:calc(var(--tw)*-.006);height:calc(var(--tw)*.014);
-  background:radial-gradient(circle,var(--bg2) 0 45%,transparent 50%) 0 0/calc(var(--tw)*.03) 100%;opacity:.9}
+/* a tear line between the ticket and its stub, with the barcode and number below */
+.tear{flex:none;height:0;margin:calc(var(--tw)*.006) calc(var(--tw)*-.01) 0;border-top:calc(var(--tw)*.006) dashed #ffffffa0}
+.stub{flex:none;display:flex;flex-direction:column;align-items:center;gap:calc(var(--tw)*.01)}
+.bc{display:block;width:42%;height:calc(var(--tw)*.05);padding:calc(var(--tw)*.006) calc(var(--tw)*.02);background:#fffdf6;border-radius:calc(var(--tw)*.008);fill:#1a1a1a;box-sizing:content-box}
 #ticket.print{animation:print .5s cubic-bezier(.2,.8,.3,1.15)}
 @keyframes print{from{transform:translateY(16%) scale(.92) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
 .tn{margin:0;text-align:center;font:400 calc(var(--tw)*.085)/1 Bungee,sans-serif;letter-spacing:.02em;color:var(--tk-title,#fff);
-  text-shadow:0 calc(var(--tw)*.008) 0 #0006,0 0 calc(var(--tw)*.04) #0005;white-space:nowrap}
+  -webkit-text-stroke:calc(var(--tw)*.003) #00000055;
+  text-shadow:0 calc(var(--tw)*.004) 0 var(--c2),0 calc(var(--tw)*.009) 0 #0007,0 0 calc(var(--tw)*.05) #ffe39a55;white-space:nowrap}
 .tu{display:flex;justify-content:center;align-items:center;gap:calc(var(--tw)*.025);font:700 calc(var(--tw)*.038)/1 Rubik;white-space:nowrap}
-.tu b{padding:calc(var(--tw)*.01) calc(var(--tw)*.025);border-radius:calc(var(--tw)*.03);background:#0006;color:var(--gold2);font-weight:800}
-.tu span{text-transform:uppercase;letter-spacing:.06em}
+.tu b,.tu span{display:flex;align-items:baseline;gap:.35em;padding:calc(var(--tw)*.011) calc(var(--tw)*.028);border-radius:999px;font-weight:800}
+.tu b{background:#0007;color:var(--gold2);box-shadow:inset 0 0 0 1px #ffe39a66}
+.tu span{background:linear-gradient(var(--gold2),var(--gold));color:#3a2400;box-shadow:0 calc(var(--tw)*.005) 0 #7a5212}
+.tu small{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
 .tr{margin:0;min-height:2.3em;display:grid;place-items:center;text-align:center;font:500 calc(var(--tw)*.034)/1.15 Rubik;color:#ffffffe6;text-wrap:balance}
 .tf{display:flex;justify-content:center;gap:calc(var(--tw)*.03);font:500 calc(var(--tw)*.026)/1 Rubik;color:#ffffffb0;white-space:nowrap;letter-spacing:.04em}
 
-.play{position:relative;flex:1;display:grid;gap:calc(var(--tw)*.022);padding:calc(var(--tw)*.025);border-radius:calc(var(--tw)*.03);background:#0000003a;box-shadow:inset 0 1px 4px #0007}
+.play{position:relative;flex:1;min-height:0;display:grid;gap:calc(var(--tw)*.022);padding:calc(var(--tw)*.025);border-radius:calc(var(--tw)*.03);background:#0000003a;
+  box-shadow:inset 0 1px 4px #0007,0 0 0 calc(var(--tw)*.006) #ffe39acc,0 0 0 calc(var(--tw)*.011) #0000004d}
+.play canvas.gone{opacity:0;transition:opacity .4s}
 .play canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;cursor:pointer;z-index:2}
 .play.live canvas{cursor:crosshair}
 .lab{grid-column:1/-1;align-self:end;text-align:center;font:700 calc(var(--tw)*.03)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;color:#ffffffd8}
@@ -81,7 +93,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   background:#fff;box-shadow:0 1px 3px #0005,inset 0 0 0 1px #0003;color:#18233a;font:800 calc(var(--tw)*.048)/1 Rubik}
 .cd i{font-style:normal;font-size:.85em;line-height:1}
 .cd.red{color:#c4203a}
-.z.dealer .cd{width:calc(var(--tw)*.14);height:calc(var(--tw)*.17);font-size:calc(var(--tw)*.06)}
+.z.dealer .cd{width:calc(var(--tw)*.11);height:calc(var(--tw)*.135);font-size:calc(var(--tw)*.052)}
 
 /* the five tickets: colours, a pattern and their own play area */
 [data-t=trio]{--c1:#ff5c7a;--c2:#a3123c;--deco:radial-gradient(circle at 15% 12%,#ffffff26 0 7%,transparent 8%),radial-gradient(circle at 86% 88%,#ffffff1c 0 9%,transparent 10%),repeating-linear-gradient(135deg,#ffffff0c 0 6px,transparent 6px 14px)}
@@ -97,7 +109,8 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 [data-t=lantern] .z.mult{grid-column:2/4}
 [data-t=duel] .play{grid-template-columns:repeat(3,1fr);grid-template-rows:auto 1.2fr auto 1fr 1fr auto .9fr}
 [data-t=duel] .z.dealer,[data-t=duel] .z.bonus{grid-column:2}
-[data-t=duel] .z.hand .cd{width:calc(var(--tw)*.085);height:calc(var(--tw)*.105);font-size:calc(var(--tw)*.04)}
+[data-t=duel] .z.hand .cd{width:calc(var(--tw)*.07);height:calc(var(--tw)*.085);font-size:calc(var(--tw)*.036)}
+[data-t=duel] .z .e{font-size:calc(var(--tw)*.06)}
 .pick[data-t]{--deco:none}
 
 #msg{flex:none;height:38px;display:grid;place-items:center;padding:0 6px;text-align:center;overflow:hidden;font:600 14px/1.25 Rubik;color:var(--ink)}

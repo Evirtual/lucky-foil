@@ -1,7 +1,7 @@
 # Lucky Foil 5
 
 Free-play scratch tickets in one page: five tickets, each with its own rules, look, prize table and exact odds. Scratch
-with a finger or the mouse, or press Reveal all. Works offline and installs as an app (PWA).
+with a finger or the mouse anywhere on one sheet of foil over the whole play area, or press Reveal all. Each ticket is printed like a paper one: notched tear line, stub with a barcode (decoration only) and ticket number. Works offline and installs as an app (PWA).
 **Free credits only:** no real money, nothing to buy, nothing to cash out. You start with 5,000.00 credit, kept on
 your device under its own storage key (`luckyFoil5`), separate from Nightcap 21, Velvet River 6 and Chime Rush 40.
 Nothing here is a real lottery, and the tickets, names and artwork are original.
@@ -57,7 +57,7 @@ odds (chi-square) and the return (within 4 standard errors); a damaged saved tic
 
 UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5193/tests/ui.html. They play the real app in
 a frame through a `?test`-only hook that chooses the next ticket's prize row: buying, scratching with pointer events,
-Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
+the gaps between spots scratching off, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
 355x640, 412x915 and 1280x800. Your saved game is put back afterwards.
 
 Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit) (clone it next to this folder): `sw.js`,

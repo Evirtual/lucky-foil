@@ -196,6 +196,17 @@ const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
     eq(S().tk.open[4], false, 'a tap does not uncover a spot');
   });
 
+  await t('the whole surface is one sheet of foil: the gaps between spots scratch off too', async () => {
+    const z = W.__lf.zones(), gx = (z[4].x + z[4].w + z[5].x) / 2, gy = z[4].y + z[4].h / 2;   // between the middle spots
+    ok(W.__lf.alphaAt(gx, gy) > 200, 'the gap is covered');
+    const p = rect(q('.play'));
+    ok(W.__lf.alphaAt(p.left + 3, p.top + p.height / 2) > 200, 'so is the edge of the play area');
+    const cv = $('foil'), ev = (type, x, y) => cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 9, bubbles: true }));
+    ev('pointerdown', gx, gy - 6); ev('pointermove', gx, gy + 6); ev('pointerup', gx, gy + 6); await idle();
+    eq(W.__lf.alphaAt(gx, gy), 0, 'scratched in the gap');
+    ok(S().tk.open.slice(1).every(o => !o), 'a scratch in a gap uncovers no spot');
+  });
+
   await t('Reveal all on a losing ticket: nothing paid, said plainly', async () => {
     await click('reveal');
     ok(S().tk.paid && S().tk.open.every(Boolean), 'all uncovered');
