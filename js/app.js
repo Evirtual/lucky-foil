@@ -143,11 +143,15 @@ function buildTicket(anim) {
   if (tk && tk.paid) markHits(false);
   if (anim && !fast && !RM.matches) { el.classList.remove('print'); void el.offsetWidth; el.classList.add('print'); }
 }
-// the biggest ticket that fits the space, in its fixed shape
+// the biggest ticket that fits the space: as wide as the row of tickets and the buttons, and as tall as it
+// likes to be (width / 0.76); when the height runs short it gets a little squatter (down to width / 0.86,
+// the scratch area takes the difference) before it gets narrower
 function fit() {
   const st = $('stage').getBoundingClientRect();
-  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.76, 470)));
+  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, 470)));
+  const th = Math.floor(Math.min(tw / 0.76, Math.max(st.height, tw / 0.86)));
   document.documentElement.style.setProperty('--tw', tw + 'px');
+  document.documentElement.style.setProperty('--th', th + 'px');
   const tear = $('ticket').querySelector('.tear');
   if (tear) $('ticket').style.setProperty('--ty', tear.offsetTop + 'px');
   fitSpots();

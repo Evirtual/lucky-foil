@@ -186,6 +186,22 @@ const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
     await open(412, 923);
   });
 
+  await t('phones: the ticket is as wide as the row of tickets above it (centred under it on a short phone), and the parts have room between them', async () => {
+    for (const [w, h] of [[412, 883], [412, 915], [355, 640]]) {
+      await open(w, h); await sleep(150);
+      const tk = $('ticket').getBoundingClientRect(), row = $('picker').getBoundingClientRect(), play = W.document.querySelector('.play').getBoundingClientRect();
+      // tall phones: full width. A short one (355x640) has no height for that without squashing the scratch area,
+      // so there the ticket stays narrower, centred under the row
+      if (h > 700) ok(Math.abs(tk.width - row.width) <= 2, `${w}x${h}: ticket ${tk.width | 0}px wide, the row of tickets ${row.width | 0}px`);
+      else ok(Math.abs((tk.left + tk.right) / 2 - (row.left + row.right) / 2) <= 1, `${w}x${h}: the ticket is not centred`);
+      ok(play.height >= play.width * 0.7, `${w}x${h}: the scratch area got squashed (${play.width | 0}x${play.height | 0})`);
+      const gap = parseFloat(W.getComputedStyle($('app')).rowGap);
+      ok(gap >= (h <= 700 ? 10 : 14), `${w}x${h}: ${gap}px between the parts`);
+      ok(tk.bottom <= $('msg').getBoundingClientRect().top + 1, `${w}x${h}: the ticket runs into the message`);
+    }
+    await open(412, 923);
+  });
+
   await t('Reveal all scratches for real: a coin goes over every spot with the scratch sound and flakes, in under 1.6 seconds', async () => {
     await open(412, 923, fresh({ mute: false }));
     W.__lf.fast = false;

@@ -5,7 +5,7 @@
    Only the wrap style is set, so text kept on one line (white-space:nowrap) stays that way. */
 *{text-wrap-style:pretty}
 button,button *,td,td *,th,th *,h1,h2,h3,label,label *{text-wrap-style:balance}
-:root{color-scheme:dark;--ink:#f6eedb;--gold:#f5c451;--gold2:#ffe39a;--win:#5fe08a;--lose:#ff7a7a;--gap:8px;--tw:300px;
+:root{color-scheme:dark;--ink:#f6eedb;--gold:#f5c451;--gold2:#ffe39a;--win:#5fe08a;--lose:#ff7a7a;--gap:14px;--tw:300px;
   --bg:#0b0a14;--bg2:#1b1530;--glow:#33265a;--rail:#151026;--deep:#100c1e;--tint:#e4dcff;--dim:#c4bcd8;--side:#251c40;--side2:#33285a}
 /* scratch foil colours: read by the script to paint the canvas, and shown on the Look swatches */
 :root,[data-foil=silver]{--fo1:#f2f4f7;--fo2:#a9b0bb;--fo3:#d9dde3;--fo4:#7d8592}
@@ -45,7 +45,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 /* the ticket: a fixed shape scaled to the space; every size inside follows --tw, its width */
 #stage{flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;filter:drop-shadow(0 10px 16px #000b) drop-shadow(0 2px 3px #0008);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#ticket{position:relative;width:var(--tw);height:calc(var(--tw) / .76);display:flex;flex-direction:column;align-items:stretch;--ty:88%;--nr:calc(var(--tw)*.04);
+#ticket{position:relative;width:var(--tw);height:var(--th,calc(var(--tw) / .76));display:flex;flex-direction:column;align-items:stretch;--ty:88%;--nr:calc(var(--tw)*.04);
   padding:calc(var(--tw)*.05) calc(var(--tw)*.05) calc(var(--tw)*.025);gap:calc(var(--tw)*.016);border-radius:calc(var(--tw)*.035);
   color:var(--tk-ink,#fff);background:var(--paper),var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
   box-shadow:inset 0 0 0 calc(var(--tw)*.014) var(--c2),inset 0 0 0 calc(var(--tw)*.02) #ffe39acc,inset 0 0 0 calc(var(--tw)*.026) #00000030;
@@ -248,7 +248,7 @@ dialog::backdrop{background:#000a}
   background:radial-gradient(circle at 35% 30%,#fff6cc 0 15%,var(--gold2) 30%,var(--gold) 60%,#b07a18 100%);box-shadow:0 2px 4px #000a,inset 0 0 0 1.5px #a0701a}
 .fast *{transition:none!important;animation:none!important}
 @media (prefers-reduced-motion:reduce){.z *{animation:none!important}#ticket.print,#msg span.pop,#panel b.bump{animation:none!important}.z,.pick,.buy{transition:none}}
-@media (max-height:700px){#msg{height:34px;font-size:13px}.pick{height:40px}}
+@media (max-height:700px){#app{--gap:10px}#msg{height:34px;font-size:13px}.pick{height:40px}}
 @media (min-width:900px) and (min-height:600px){
   #app{max-width:760px;--gap:12px;padding-top:14px;padding-bottom:14px}
   .brand{font-size:26px}
