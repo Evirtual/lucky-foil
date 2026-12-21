@@ -90,7 +90,10 @@ addEventListener('pointerdown', audioInit, { capture: true });
 addEventListener('keydown', audioInit, { capture: true });
 
 // ---------- the ticket ----------
-const card = (r, s, cls = '') => `<span class="cd ${cls} ${'HD'.includes(s) ? 'red' : ''}">${E.rankName(r)}<i>${SUIT[s]}</i></span>`;
+const card = (r, s) => {
+  const n = E.rankName(r), u = SUIT[s], ix = `${n}<i>${u}</i>`;
+  return `<span class="cd${'HD'.includes(s) ? ' red' : ''}${r >= 11 && r <= 13 ? ' face' : ''}" aria-label="${n}${u}"><span class="ix">${ix}</span><span class="pip">${r >= 11 && r <= 13 ? n : u}</span><span class="ix bt" aria-hidden="true">${ix}</span></span>`;
+};
 function zoneHTML(z) {
   if (!z) return '';
   switch (z.k) {
