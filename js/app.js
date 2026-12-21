@@ -140,9 +140,16 @@ function buildTicket(anim) {
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
     <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
     <p class="tr">${t.rule}</p>
-    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
+    <div class="play${tk && !tk.paid ? ' live wait' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
     <div class="tear" aria-hidden="true"></div>
     <div class="stub">${barcode(tk ? tk.seed : 0)}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
+  // spots of one kind keep the same lines: one with no amount (a key among prizes) holds an empty line,
+  // so its picture sits level with its neighbours' pictures
+  const zs = [...el.querySelectorAll('#play .z')];
+  for (const kind of new Set(zs.map(z => z.classList[1]))) {
+    const same = zs.filter(z => z.classList[1] === kind);
+    if (same.some(z => z.querySelector('.v'))) same.forEach(z => { if (z.firstChild && !z.querySelector('.v')) z.insertAdjacentHTML('beforeend', '<b class="v ph" aria-hidden="true">0.00</b>'); });
+  }
   cv = $('foil'); cx = cv.getContext('2d', { willReadFrequently: true });
   wireFoil();
   fit();
@@ -165,21 +172,27 @@ function fit() {
   fitSpots();
   sizeFoil();
 }
-// an amount wider than its spot (fonts differ between devices) gets smaller type
+// an amount wider than its spot (fonts differ between devices) gets smaller type, and so do all the others
+// of its kind on the ticket: every amount on a ticket is one size, and so is every big number
 function fitSpots() {
-  for (const v of document.querySelectorAll('#play .z .v, #play .z .big')) {
-    v.style.fontSize = '';
-    const room = v.parentElement.clientWidth * 0.92;
-    let px = parseFloat(getComputedStyle(v).fontSize);
-    while (v.scrollWidth > room && px > 6) v.style.fontSize = (px -= 0.5) + 'px';
+  for (const sel of ['#play .z .v', '#play .z .big']) {
+    const els = [...document.querySelectorAll(sel)];
+    els.forEach(v => { v.style.fontSize = ''; });
+    let px = Infinity;
+    for (const v of els) {
+      const room = v.parentElement.clientWidth * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
+      px = Math.min(px, v.scrollWidth > room ? Math.max(6, Math.floor(base * room / v.scrollWidth * 2) / 2) : base);
+    }
+    if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = px + 'px'; });
   }
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 function sizeFoil() {
   if (!cv) return;
-  const play = $('play'), r = play.getBoundingClientRect(), k = dpr();
-  const w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
-  const box = el => { const q = el.getBoundingClientRect(); return { x: (q.left - r.left) * k, y: (q.top - r.top) * k, w: q.width * k, h: q.height * k, el }; };
+  // layout sizes, not getBoundingClientRect: the ticket may be mid-animation (scaled), and the foil must match it at rest
+  const play = $('play'), k = dpr();
+  const w = Math.max(1, Math.round(play.clientWidth * k)), h = Math.max(1, Math.round(play.clientHeight * k));
+  const box = el => ({ x: el.offsetLeft * k, y: el.offsetTop * k, w: el.offsetWidth * k, h: el.offsetHeight * k, el });
   rects = [...play.querySelectorAll('.z')].map(box);
   labs = [...play.querySelectorAll('.lab')].map(box);
   // keep what was already scratched when the size changes
@@ -197,6 +210,8 @@ function paintFoil() {
   cx.clearRect(0, 0, W, H);
   cv.classList.remove('gone');
   cv.dataset.painted = '1';
+  // the spots stay hidden until foil covers them, so a new ticket never flashes its symbols
+  cv.parentElement?.classList.remove('wait');
   if (tk && tk.paid) return;
   const g = cx.createLinearGradient(0, 0, W, H);
   g.addColorStop(0, c('--fo1')); g.addColorStop(0.3, c('--fo2')); g.addColorStop(0.5, c('--fo3')); g.addColorStop(0.75, c('--fo2')); g.addColorStop(1, c('--fo4'));
@@ -250,7 +265,7 @@ function clearSpot(q, alpha = 1) {
 // ---------- scratching ----------
 let down = null, checkT = 0;
 const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
-function pt(e) { const r = cv.getBoundingClientRect(), k = dpr(); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, t: e.timeStamp || performance.now() }; }
+function pt(e) { const r = cv.getBoundingClientRect(), kx = cv.width / (r.width || 1), ky = cv.height / (r.height || 1); return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky, t: e.timeStamp || performance.now() }; }
 let flakeT = 0;
 // little bits of foil come off where the coin goes
 function flakes(x, y) {
@@ -716,9 +731,9 @@ if (TEST) window.__lf = {
   // the next ticket bought prints this prize row (index into the ticket's table, or -1 for no prize) and way
   force(tier, way = 0) { force = { tier, way }; },
   // zone rectangles in page pixels, for driving the pointer
-  zones() { const r = cv.getBoundingClientRect(), k = dpr(); return rects.map(q => ({ x: r.left + q.x / k, y: r.top + q.y / k, w: q.w / k, h: q.h / k })); },
+  zones() { const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height; return rects.map(q => ({ x: r.left + q.x * kx, y: r.top + q.y * ky, w: q.w * kx, h: q.h * ky })); },
   // foil left at a point on the page (alpha 0-255), anywhere on the sheet
-  alphaAt(x, y) { const r = cv.getBoundingClientRect(), k = dpr(); return cx.getImageData(Math.round((x - r.left) * k), Math.round((y - r.top) * k), 1, 1).data[3]; },
+  alphaAt(x, y) { const r = cv.getBoundingClientRect(); return cx.getImageData(Math.round((x - r.left) * cv.width / r.width), Math.round((y - r.top) * cv.height / r.height), 1, 1).data[3]; },
   foilAt(i) { const q = rects[i]; const d = cx.getImageData(Math.round(q.x + q.w / 2), Math.round(q.y + q.h / 2), 1, 1).data; return d[3]; },
 };
 try { if ('serviceWorker' in navigator && !TEST && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}

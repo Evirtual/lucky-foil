@@ -91,7 +91,7 @@ function checkLayout(label) {
   const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
   const view = { left: 0, top: 0, right: vw, bottom: vh };
-  const parts = ['.top', '#bar', '#stage', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
+  const parts = ['.top', '#stage', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
@@ -99,9 +99,11 @@ function checkLayout(label) {
   ok(inside(tk, st, 1), `${label}: the ticket leaves its space`);
   ok(tk.width >= Math.min(260, vw - 40) || tk.height >= st.height - 2, `${label}: ticket only ${tk.width.toFixed(0)}px wide`);
   // symmetric and centred
-  for (const s of ['.brand>span', '#back', '#ticket', '#controls', '#panel', '.tn', '.play'])
+  for (const s of ['.brand>span', '#ticket', '#controls', '#panel', '.tn', '.play'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
-  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'muteBtn'])
+  // All tickets sits in the header beside Menu, level with it
+  ok(rect($('back')).top === rect($('menuBtn')).top && rect($('back')).left > rect($('menuBtn')).right, `${label}: All tickets is not beside Menu`);
+  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'back', 'muteBtn'])
     ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
   // the foil canvas covers the play area exactly; every spot sits inside it and no two touch
   const play = rect(q('.play')), cv = rect($('foil'));
@@ -115,7 +117,7 @@ function checkLayout(label) {
   for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) ok(!overlap(zs[i][1], zs[j][1]), `${label}: spots ${i} and ${j} overlap`);
   for (const s of ['.tn', '.tu', '.tf']) { const e = q(s); ok(inside(rect(e), tk, 1) && e.scrollWidth <= e.clientWidth + 1, `${label}: ${s} "${e.textContent}" is cut off`); }
   { const e = q('.tr'); ok(e.scrollHeight <= e.clientHeight + 2, `${label}: the rule line is cut off`); }
-  for (const b of qa('#panel b, #back, .buy span, .buy small, #reveal'))
+  for (const b of qa('#panel b, .buy span, .buy small, #reveal'))
     ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
   const m = $('msg').firstElementChild;
   ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
@@ -371,6 +373,55 @@ function checkHome(label) {
     eq(qa('.z.hit').length, 3, 'three amounts lit'); ok(qa('.z.hit').every(z => z.textContent.includes('10.00')), 'the three 10.00');
     ok(/Winner! This ticket pays 10\.00/.test(txt('msg')), txt('msg')); ok($('msg').className === 'win', 'win tone');
     eq(S().stats.trio.won, 1000, 'results: won');
+  });
+
+  await t('a new ticket never shows its spots before foil covers them: checked on every frame, with motion on', async () => {
+    W.__lf.fast = false;
+    // watch only while a ticket is new: Reveal all clears the foil on purpose
+    let frames = 0, on = true, watch = true; const bad = [];
+    const probe = () => {
+      if (!on) return;
+      const cv = $('foil'), play = q('.play');
+      if (watch && cv && play && play.classList.contains('live')) {
+        frames++;
+        const c = rect(cv), g = cv.getContext('2d');
+        for (const z of qa('.z')) {
+          if (!z.firstChild || W.getComputedStyle(z).visibility === 'hidden') continue;
+          const r = rect(z), x = Math.round((r.left + r.width / 2 - c.left) * cv.width / c.width), y = Math.round((r.top + r.height / 2 - c.top) * cv.height / c.height);
+          if (g.getImageData(x, y, 1, 1).data[3] < 200) bad.push(`frame ${frames}, spot ${z.dataset.i}`);
+        }
+      }
+      W.requestAnimationFrame(probe);
+    };
+    probe();
+    try {
+      $('back').click(); await idle();
+      q('.card[data-t="comet"]').click(); await idle();          // a tap on a card buys and opens it
+      await sleep(300); watch = false; await click('reveal'); watch = true;
+      await buyWith(-1);                                        // Buy prints the next one over it
+      await sleep(300); watch = false; await click('reveal');
+    } finally { on = false; W.__lf.fast = true; }
+    ok(frames >= 5, 'the check ran on only ' + frames + ' frames');
+    eq(bad.slice(0, 5).join('; '), '', 'a spot showed with no foil over it');
+  });
+
+  await t('spot text: one size for every amount on a ticket, one for every big number, and pictures level along a row', async () => {
+    for (const id of ORDER) {
+      await pick(id); await buyWith(-1); await click('reveal');
+      for (const sel of ['.z .v', '.z .big']) {
+        const sizes = [...new Set(qa(sel).map(e => W.getComputedStyle(e).fontSize))];
+        ok(sizes.length <= 1, `${id}: ${sel} in ${sizes.length} sizes (${sizes.join(', ')})`);
+      }
+      // spots of one kind on one line: the first thing in each starts at the same height, and the text is centred
+      const rows = {};
+      for (const z of qa('.z')) { const r = rect(z), k = z.classList[1] + '@' + Math.round(r.top); (rows[k] ||= []).push([z, r]); }
+      for (const [k, zs] of Object.entries(rows)) {
+        const tops = zs.map(([z, r]) => rect(z.firstElementChild).top - r.top);
+        ok(Math.max(...tops) - Math.min(...tops) <= 1.5, `${id}: pictures in row ${k} are not level (${tops.map(v => v.toFixed(1)).join(', ')})`);
+        for (const [z, r] of zs) for (const c of z.children) if (!c.classList.contains('ph') && W.getComputedStyle(z).flexDirection === 'column')
+          ok(Math.abs(mid(rect(c)) - mid(r)) <= 1.5, `${id}: "${c.textContent}" in spot ${z.dataset.i} is off centre`);
+      }
+    }
   });
 
   await t('not enough credit: Buy is off and says why; a cheaper ticket still works; at 0 the reset shows', async () => {
