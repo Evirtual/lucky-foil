@@ -326,7 +326,7 @@ function checkHome(label) {
     eq(txt('msg'), 'Scratch the foil, or press Reveal all', 'message');
     eq(S().stats.trio.n, 1, 'counted in your results');
     $('back').click(); await idle();
-    ok(!home() && /Finish this ticket first/.test(txt('msg')), 'All tickets waits for this ticket: ' + txt('msg'));
+    ok(!home() && /Scratch or reveal this ticket first/.test(txt('msg')) && q('#msg span').scrollWidth <= q('#msg span').clientWidth + 1, 'All tickets waits for this ticket: ' + txt('msg'));
   });
 
   await t('scratch with the pointer: a rubbed spot uncovers and clears; untouched spots stay covered', async () => {
@@ -405,13 +405,22 @@ function checkHome(label) {
     eq(bad.slice(0, 5).join('; '), '', 'a spot showed with no foil over it');
   });
 
-  await t('spot text: one size for every amount on a ticket, one for every big number, and pictures level along a row', async () => {
+  await t('spot text: one size for every amount on a ticket, one for every big number, all fit; pictures level along a row; every gap the same', async () => {
     for (const id of ORDER) {
       await pick(id); await buyWith(-1); await click('reveal');
       for (const sel of ['.z .v', '.z .big']) {
         const sizes = [...new Set(qa(sel).map(e => W.getComputedStyle(e).fontSize))];
         ok(sizes.length <= 1, `${id}: ${sel} in ${sizes.length} sizes (${sizes.join(', ')})`);
       }
+      // every amount fits whole in its spot, beside a card too
+      for (const v of qa('.z .v:not(.ph)')) { const z = v.parentElement, r = rect(z), c = rect(v);
+        ok(v.scrollWidth <= v.clientWidth + 1 && c.left >= r.left - 0.5 && c.right <= r.right + 0.5, `${id}: "${v.textContent}" does not fit spot ${z.dataset.i}`); }
+      // one gap everywhere: the top edge, between rows and labels, and the bottom edge
+      { const P = rect(q('.play')), rows = [];
+        for (const e of qa('.play>.z, .play>.lab')) { const r = rect(e), k = rows.find(x => Math.abs(x.top - r.top) < 1); if (k) k.bottom = Math.max(k.bottom, r.bottom); else rows.push({ top: r.top, bottom: r.bottom }); }
+        rows.sort((a, b) => a.top - b.top);
+        const gaps = [rows[0].top - P.top, ...rows.slice(1).map((r, i) => r.top - rows[i].bottom), P.bottom - rows.at(-1).bottom];
+        ok(Math.max(...gaps) - Math.min(...gaps) <= 1.5 && Math.min(...gaps) >= 4, `${id}: gaps between rows differ (${gaps.map(g => g.toFixed(1)).join(', ')})`); }
       // spots of one kind on one line: the first thing in each starts at the same height, and the text is centred
       const rows = {};
       for (const z of qa('.z')) { const r = rect(z), k = z.classList[1] + '@' + Math.round(r.top); (rows[k] ||= []).push([z, r]); }
@@ -505,7 +514,7 @@ function checkHome(label) {
     await key('r'); W.__lf.force(-1); await key(' ');
     ok(S().tk && !S().tk.paid && S().stats.pearl.n === 2, 'Space bought another');
     await key('1'); eq(S().theme, 'pearl', 'no switching mid-ticket');
-    ok(/Finish this ticket first/.test(txt('msg')), txt('msg'));
+    ok(/Scratch or reveal this ticket first/.test(txt('msg')) && q('#msg span').scrollWidth <= q('#msg span').clientWidth + 1, txt('msg'));
     await key('r'); ok(S().tk.paid, 'R revealed all');
     await key('m'); eq(S().mute, false, 'M toggles sound'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'label');
   });

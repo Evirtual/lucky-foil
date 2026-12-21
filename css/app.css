@@ -312,3 +312,9 @@ dialog::backdrop{background:#000a}
   .brand{font-size:26px}
   #msg{font-size:16px;height:40px}
 }
+/* One rule for every ticket: a row of spots is as tall as what is printed in it, and the room left over is
+   shared equally between the rows, the labels and the top and bottom edges, so every gap on a ticket is the same */
+#ticket .play{grid-template-rows:none;grid-auto-rows:auto;align-content:space-evenly}
+#ticket .lab{padding:0}
+#ticket .z .cd{height:min(calc(var(--tw)*.135),calc(var(--th)*.085))}
+#ticket .z.dealer .cd{height:min(calc(var(--tw)*.19),calc(var(--th)*.12))}

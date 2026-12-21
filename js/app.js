@@ -120,7 +120,7 @@ const LAYOUT = {
   duel: ['Dealer', 'dealer', 'Your cards', ...Array(6).fill('hand'), 'Bonus', 'bonus'],
   vault: ['Vault', 'vault', 'Find 3 keys', ...Array(12).fill('sym')],
 };
-let cv = null, cx = null, rects = [], labs = [];
+let cv = null, cx = null, rects = [];
 function barcode(seed) {
   const r = E.rng32(seed || 7);
   let x = 0, bars = '';
@@ -180,7 +180,10 @@ function fitSpots() {
     els.forEach(v => { v.style.fontSize = ''; });
     let px = Infinity;
     for (const v of els) {
-      const room = v.parentElement.clientWidth * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
+      // in a spot laid out in a row (a card beside its prize) the amount has only what the others leave
+      const z = v.parentElement, zs = getComputedStyle(z), row = zs.flexDirection === 'row';
+      const others = row ? [...z.children].filter(c => c !== v).reduce((w, c) => w + c.offsetWidth + (parseFloat(zs.columnGap) || 0), 0) : 0;
+      const room = (z.clientWidth - others) * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
       px = Math.min(px, v.scrollWidth > room ? Math.max(6, Math.floor(base * room / v.scrollWidth * 2) / 2) : base);
     }
     if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = px + 'px'; });
@@ -194,7 +197,6 @@ function sizeFoil() {
   const w = Math.max(1, Math.round(play.clientWidth * k)), h = Math.max(1, Math.round(play.clientHeight * k));
   const box = el => ({ x: el.offsetLeft * k, y: el.offsetTop * k, w: el.offsetWidth * k, h: el.offsetHeight * k, el });
   rects = [...play.querySelectorAll('.z')].map(box);
-  labs = [...play.querySelectorAll('.lab')].map(box);
   // keep what was already scratched when the size changes
   let old = null;
   if (cv.width > 1 && cv.dataset.painted && (cv.width !== w || cv.height !== h)) { old = document.createElement('canvas'); old.width = cv.width; old.height = cv.height; old.getContext('2d').drawImage(cv, 0, 0); }
@@ -238,9 +240,7 @@ function paintFoil() {
   cx.translate(W / 2, H / 2); cx.rotate(-0.35);
   for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
   cx.setTransform(1, 0, 0, 1, 0, 0);
-  // one sheet of foil: no lines between the spots. The labels are printed on it in light ink
-  cx.fillStyle = '#2b2f3866'; cx.font = `600 ${Math.round(tw * 0.028)}px Rubik, sans-serif`;
-  labs.forEach(q => { cx.fillText(q.el.textContent.toUpperCase().split('').join(String.fromCharCode(8202)), q.x + q.w / 2, q.y + q.h / 2); });
+  // one sheet of plain foil: no lines between the spots and no words on it
   cx.restore();
   if (!tk) {
     // not bought yet: a stamp across the middle
@@ -457,7 +457,7 @@ function openTicket(id, purchase = true) {
 }
 function goHome() {
   if (isHome() || busy) return false;
-  if (inPlay()) { setMsg('Finish this ticket first: scratch it or press Reveal all (R)', ''); return false; }
+  if (inPlay()) { setMsg('Scratch or reveal this ticket first', ''); return false; }
   $('app').classList.add('home');
   render();
   deal();
@@ -538,7 +538,7 @@ function fitMsg() {
   const m = $('msg'), s = m.firstElementChild;
   s.style.fontSize = '';
   let px = parseFloat(getComputedStyle(s).fontSize);
-  while ((s.scrollWidth > m.clientWidth || s.offsetWidth > m.clientWidth) && px > 10) s.style.fontSize = (px -= 0.5) + 'px';
+  while ((s.scrollWidth > s.clientWidth + 1 || s.offsetWidth > m.clientWidth) && px > 10) s.style.fontSize = (px -= 0.5) + 'px';
 }
 function message() {
   const tk = shown(), t = T();
@@ -706,7 +706,7 @@ addEventListener('keydown', e => {
   if (k === ' ' || k === 'enter') { if (onButton || isHome()) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
   if (k === 'r') { e.preventDefault(); return revealAll(); }
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
-  if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg(`Finish this ticket first: press Reveal all (R)`, ''); }
+  if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg('Scratch or reveal this ticket first', ''); }
 });
 const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); });
 ro.observe($('stage')); ro.observe($('grid'));
