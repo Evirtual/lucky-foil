@@ -50,6 +50,8 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .card:hover{filter:brightness(1.08)}
 .cn{font:400 calc(var(--k) * 12cqw)/1 Bungee,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--tk-title,#fff);text-shadow:0 .1em 0 #0007}
 .ci{font-size:min(30cqh,36cqw);line-height:1;filter:drop-shadow(0 4px 6px #0009)}
+/* the spade is a black emoji on Android, lost on the green card: drawn as a white suit instead */
+.ci .suit{font:400 1.25em/1 "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;font-variant-emoji:text;color:#fff;text-shadow:0 0 .12em #ffe39a99}
 .cw{font:700 min(7.4cqw,8cqh)/1.15 Rubik;color:#ffffffd8}
 .cw b{display:block;font-weight:800;font-size:1.35em;color:var(--gold2)}
 .cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;

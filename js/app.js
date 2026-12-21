@@ -624,7 +624,7 @@ function renderMenu(confirming = false) {
 }
 function buildStatic() {
   $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
-    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('');
+    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${id === 'duel' ? '<b class="suit">\u2660\uFE0E</b>' : ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('');
   $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false"><em>${ICON[id]}</em>${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
   $('rulesList').innerHTML = E.ORDER.map(id => {
     const t = E.T[id], s = E.stats(id);
