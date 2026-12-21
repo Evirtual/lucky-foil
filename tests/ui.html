@@ -220,6 +220,31 @@ const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
     await open(412, 923);
   });
 
+  await t('swipe the ticket: before you buy, the next or previous ticket comes up (arrow keys too); a short drag springs back; once bought, swiping scratches', async () => {
+    await open(412, 923);
+    const st = $('stage'), r = st.getBoundingClientRect(), y = r.top + r.height / 2;
+    const swipe = async (x0, x1, id) => {
+      const pe = (type, x) => st.dispatchEvent(new W.PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: true }));
+      pe('pointerdown', x0); for (let i = 1; i <= 10; i++) { pe('pointermove', x0 + (x1 - x0) * i / 10); await sleep(16); } pe('pointerup', x1); await sleep(350);
+    };
+    const theme = () => W.__lf.S.theme;
+    eq(theme(), 'trio', 'starts on the first ticket');
+    ok(st.classList.contains('idle'), 'waiting to be bought: the ticket floats, light runs over the foil');
+    const held = [...W.document.querySelectorAll('.ghost')].filter(g => !g.hidden).map(g => g.dataset.t);
+    eq(held.join(), 'comet', 'the next ticket is held behind (none before the first)');
+    await swipe(330, 40, 1); eq(theme(), 'comet', 'swipe left: the next ticket');
+    await swipe(80, 380, 2); eq(theme(), 'trio', 'swipe right: back');
+    await swipe(80, 380, 3); eq(theme(), 'trio', 'nothing before the first');
+    await swipe(300, 260, 4); eq(theme(), 'trio', 'a short drag springs back');
+    eq($('ticket').style.translate, '', 'and the ticket is back in place');
+    await key('ArrowRight'); await sleep(350); eq(theme(), 'comet', 'arrow right');
+    await key('ArrowLeft'); await sleep(350); eq(theme(), 'trio', 'arrow left');
+    await click('buy');
+    ok(!st.classList.contains('idle'), 'bought: no float');
+    await swipe(330, 40, 5); eq(theme(), 'trio', 'a bought ticket stays: swiping scratches it');
+    await open(412, 923);
+  });
+
   await t('Reveal all scratches for real: a coin goes over every spot with the scratch sound and flakes, in under 1.6 seconds', async () => {
     await open(412, 923, fresh({ mute: false }));
     W.__lf.fast = false;

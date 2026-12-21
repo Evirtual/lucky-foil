@@ -428,6 +428,7 @@ function buy() {
   render();
   return true;
 }
+let swiped = false;
 function setTheme(id) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
   if (id === S.theme) return true;
@@ -435,7 +436,85 @@ function setTheme(id) {
   const t = T();
   if (S.credit >= t.price) { note = `${t.name}: ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`; noteTone = ''; }
   buildTicket(false); render();
-  dealFrom(document.querySelector(`.pick[data-t="${id}"]`));
+  if (!swiped) dealFrom(document.querySelector(`.pick[data-t="${id}"]`));
+  return true;
+}
+// ---------- the hand: swipe the ticket to bring up the next or previous one ----------
+const GAP = 8;   // px between the front ticket and the ones held behind it
+let ghosts = null;
+function hand() {
+  const st = $('stage'), idle = !inPlay() && !busy;
+  st.classList.toggle('idle', idle);
+  if (!ghosts) { ghosts = [-1, 1].map(d => { const g = document.createElement('div'); g.className = 'ghost'; g.setAttribute('aria-hidden', 'true'); g.dataset.d = d; st.append(g); return g; }); }
+  const i = E.ORDER.indexOf(S.theme);
+  for (const g of ghosts) {
+    const id = E.ORDER[i + +g.dataset.d];
+    g.hidden = !id;
+    if (!id || g.dataset.t === id) continue;
+    const t = E.T[id];
+    g.dataset.t = id;
+    g.innerHTML = `<b>${t.name.toUpperCase()}</b><small>${fmt(t.price)} \u00b7 win up to ${fmt(t.top)}</small><i></i>`;
+  }
+  place(0);
+}
+// dx: how far the front ticket has been dragged (px); the held ones follow, tilting up into place
+function place(dx) {
+  const tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')), k = Math.min(1, Math.abs(dx) / tw);
+  $('ticket').style.translate = dx ? `${dx}px 0` : '';
+  $('ticket').style.rotate = dx ? `${(dx / tw * 8).toFixed(2)}deg` : '';
+  for (const g of ghosts || []) {
+    const d = +g.dataset.d, coming = Math.sign(dx) === -d ? k : 0;
+    const x = d * (tw + GAP) + dx, rot = d * 6 * (1 - coming), sc = 0.94 + 0.06 * coming;
+    g.style.transform = `translateX(${x}px) rotate(${rot}deg) scale(${sc})`;
+  }
+}
+function wireSwipe() {
+  const st = $('stage');
+  let x0 = 0, y0 = 0, t0 = 0, dx = 0, drag = false, id = null;
+  st.addEventListener('pointerdown', e => {
+    if (inPlay() || busy) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; drag = false;
+  }, true);
+  st.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const ddx = e.clientX - x0, ddy = e.clientY - y0;
+    if (!drag) { if (Math.abs(ddx) < 10 || Math.abs(ddx) < Math.abs(ddy)) return; drag = true; try { st.setPointerCapture(id); } catch {} st.classList.add('drag'); }
+    const i = E.ORDER.indexOf(S.theme), edge = (ddx > 0 && i === 0) || (ddx < 0 && i === E.ORDER.length - 1);
+    dx = edge ? ddx * 0.3 : ddx;     // nothing more that way: it gives a little, then springs back
+    place(dx);
+  }, true);
+  const end = e => {
+    if (e.pointerId !== id) return;
+    id = null; st.classList.remove('drag');
+    if (!drag) return;
+    drag = false;
+    const tw = $('ticket').offsetWidth, v = dx / Math.max(1, performance.now() - t0), i = E.ORDER.indexOf(S.theme);
+    const dir = (dx < -tw * 0.22 || v < -0.6) ? 1 : (dx > tw * 0.22 || v > 0.6) ? -1 : 0, next = E.ORDER[i + dir];
+    settle(dir && next ? next : null, dir);
+  };
+  st.addEventListener('pointerup', end, true); st.addEventListener('pointercancel', end, true);
+}
+// finish a swipe: the next ticket comes all the way up (or the front one springs back)
+function settle(next, dir) {
+  const tw = $('ticket').offsetWidth, calm = fast || RM.matches;
+  const go = () => {
+    if (next) { swiped = true; setTheme(next); swiped = false; play('tick', 0.3); }
+    place(0);
+  };
+  if (calm) return go();
+  const from = parseFloat($('ticket').style.translate) || 0, to = next ? -dir * (tw + GAP) : 0, t0 = performance.now(), dur = 220;
+  const step = now => {
+    const f = Math.min(1, (now - t0) / dur), e = 1 - (1 - f) ** 3;
+    place(from + (to - from) * e);
+    if (f < 1) requestAnimationFrame(step); else go();
+  };
+  requestAnimationFrame(step);
+}
+function step(dir) {
+  if (inPlay() || busy) return false;
+  const next = E.ORDER[E.ORDER.indexOf(S.theme) + dir];
+  if (!next) return false;
+  settle(next, dir);
   return true;
 }
 // the ticket you picked in the row comes out of its tab and grows into place
@@ -507,6 +586,7 @@ function render() {
   const broke = !live && S.credit < 100;
   for (const [id, on] of [['playCtl', !broke], ['brokeCtl', broke]]) { $(id).classList.toggle('off', !on); $(id).inert = !on; }
   message();
+  hand();
   // a note is shown once: the next change of state replaces it
   note = ''; noteTone = '';
 }
@@ -610,6 +690,7 @@ buildStatic();
 $('picker').addEventListener('click', e => { const b = e.target.closest('.pick'); if (b) setTheme(b.dataset.t); });
 $('tkOpts').addEventListener('click', e => { const b = e.target.closest('.tko'); if (b && setTheme(b.dataset.tk)) renderMenu(); });
 $('buy').onclick = buy;
+wireSwipe();
 $('reveal').onclick = revealAll;
 $('reset').onclick = () => { if (S.credit < 100) doReset(); };
 document.querySelectorAll('.foilopt').forEach(b => b.addEventListener('click', () => {
@@ -636,6 +717,7 @@ addEventListener('keydown', e => {
   if (k === ' ' || k === 'enter') { if (onButton) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
   if (k === 'r') { e.preventDefault(); return revealAll(); }
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
+  if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); return step(k === 'arrowright' ? 1 : -1); }
   if (/^[1-5]$/.test(k)) { e.preventDefault(); if (!setTheme(E.ORDER[+k - 1])) setMsg(`Finish this ticket first: press Reveal all (R)`, ''); }
 });
 new ResizeObserver(() => { fit(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); }).observe($('stage'));
