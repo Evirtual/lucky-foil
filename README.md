@@ -60,11 +60,9 @@ a frame through a `?test`-only hook that chooses the next ticket's prize row: bu
 the lines between spots scratching off, every picture having a real size, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
 355x640, 412x915 and 1280x800. Your saved game is put back afterwards.
 
-Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit) (clone it next to this folder): `sw.js`,
-`js/version.js`, `tools/serve.mjs`, `tools/precache.mjs`, `tools/run-ui-tests.mjs` and `.github/workflows/deploy.yml`.
-Edit them there, then run `npm run kit` here.
+Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit), a dev dependency pinned to a release tag (`npm install` fetches it). The local server, the offline file list and the UI test runner run from the package, and the test-and-deploy pipeline is its reusable workflow. `sw.js` and `js/version.js` are copied in by `npm run kit`; do not edit them here, CI fails if they differ from the pinned kit. To move to a newer kit: `npx arcade-kit bump vX.Y.Z` (see the kit's README).
 
 Deploys: every push to main runs the engine tests and the UI tests in headless Chromium on GitHub Actions. Only if they
 all pass is the commit published to GitHub Pages. The deploy stamps the commit id into `sw.js` (so installed copies
 update) and writes `version.json`, shown at the bottom of the Menu's More tab. After adding or removing a sound, image,
-script or stylesheet, run `npm run kit` (or `node tools/precache.mjs`) to refresh `precache.json`; CI fails if it is out of date.
+script or stylesheet, run `npm run precache` to refresh `precache.json`; CI fails if it is out of date.
