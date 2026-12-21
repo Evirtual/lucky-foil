@@ -1,6 +1,7 @@
 # Lucky Foil 5
 
-Free-play scratch tickets in one page: five tickets, each with its own rules, look, prize table and exact odds. Scratch
+Free-play scratch tickets in one page: six tickets, each with its own rules, look, prize table and exact odds. The home screen shows all six; tap one to buy it and
+open it, ready to scratch, and All tickets (or Esc) takes you back once it is done. Scratch
 with a finger or the mouse anywhere on one sheet of foil over the whole play area, or press Reveal all. Each ticket is printed like a paper one: notched tear line, stub with a barcode (decoration only) and ticket number. Works offline and installs as an app (PWA).
 **Free credits only:** no real money, nothing to buy, nothing to cash out. You start with 5,000.00 credit, kept on
 your device under its own storage key (`luckyFoil5`), separate from Nightcap 21, Velvet River 6 and Chime Rush 40.
@@ -15,6 +16,7 @@ Nothing here is a real lottery, and the tickets, names and artwork are original.
 | Pearl Diver | 3.00 | find a pearl, win the prize under it; twin pearls pay double | 15,000.00 | 1 in 3.48 | 64.00% |
 | Lantern Rows | 5.00 | three alike in a row win that row's prize; a multiplier box (x1 to x10) multiplies the total | 20,000.00 | 1 in 3.41 | 67.00% |
 | High Card Duel | 10.00 | each of your 6 cards that beats the dealer's card wins its prize (ties lose); a crown in the bonus box wins | 25,000.00 | 1 in 3.62 | 72.50% |
+| Golden Vault | 20.00 | 3 keys open the vault and win its prize; each money bag wins the prize under it | 50,000.00 | 1 in 2.70 | 75.00% |
 
 These are exact figures, not estimates: the full prize table for each ticket, with odds for every prize, is in the
 Menu under Tickets. Every ticket is drawn on its own, so the odds never change with what came before.
@@ -57,7 +59,7 @@ odds (chi-square) and the return (within 4 standard errors); a damaged saved tic
 
 UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5193/tests/ui.html. They play the real app in
 a frame through a `?test`-only hook that chooses the next ticket's prize row: buying, scratching with pointer events,
-the lines between spots scratching off, every picture having a real size, Reveal all, wins paid, not enough credit, each of the five tickets, reload, keys, credit reset, Look, and layout at
+the home grid (a tap buys and opens, All tickets goes back), the gaps between spots scratching off, every picture having a real size, Reveal all, wins paid, not enough credit, each of the six tickets, reload, keys, credit reset, Look, and layout at
 355x640, 412x915 and 1280x800. Your saved game is put back afterwards.
 
 Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit), a dev dependency pinned to a release tag (`npm install` fetches it). The local server, the offline file list and the UI test runner run from the package, and the test-and-deploy pipeline is its reusable workflow. `sw.js` and `js/version.js` are copied in by `npm run kit`; do not edit them here, CI fails if they differ from the pinned kit. To move to a newer kit: `npx arcade-kit bump vX.Y.Z` (see the kit's README).

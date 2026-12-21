@@ -20,7 +20,7 @@ const Engine = (() => {
   const pick = (r, a) => a[int(r, a.length)];
   function mix(r, a) { for (let i = a.length - 1; i > 0; i--) { const j = int(r, i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-  // ---------- the five tickets ----------
+  // ---------- the six tickets ----------
   // tiers: [prize, weight out of W, ways]. A way is one printed combination that adds up to the prize;
   // when a row has several, one is picked at random (that never changes the odds of the row).
   // Amounts are in whole units here and turned into cents below.
@@ -61,8 +61,17 @@ const Engine = (() => {
       tiers: [[10, 160000], [20, 70000, [[20], [10, 10]]], [50, 30000, [[50], [25, 25], [10, 10, 10, 20]]],
         [100, 12000, [[100], [50, 50], [25, 25, 50]]], [200, 4000, [[200], [100, 100]]], [1000, 500, [[1000], [200, 200, 200, 200, 200]]], [25000, 10]],
     },
+    vault: {
+      name: 'Golden Vault', price: 20, short: 'Keys + money bags',
+      rule: 'Find 3 keys: open the vault and win its prize. Each money bag wins the prize under it.',
+      shown: [20, 40, 50, 100, 200, 500, 1000, 5000, 50000],
+      // a vault way is [vault prize (0: the vault stays shut), money bag, money bag, ...]
+      tiers: [[20, 200000, [[0, 20], [20]]], [40, 100000, [[40], [0, 20, 20], [20, 20]]], [50, 40000, [[50], [0, 50]]],
+        [100, 23000, [[100], [50, 50], [0, 50, 50]]], [200, 6000, [[200], [100, 100], [0, 100, 100]]], [500, 1200, [[500], [0, 500]]],
+        [1000, 300, [[1000], [500, 500]]], [5000, 40], [50000, 8]],
+    },
   };
-  const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
+  const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel', 'vault'];
   for (const id of ORDER) {
     const t = T[id];
     t.id = id; t.price = U(t.price); t.shown = t.shown.map(U);
@@ -143,7 +152,17 @@ const Engine = (() => {
     z.push(bonus != null ? { k: 'bonus', s: 'crown', v: bonus } : { k: 'bonus', s: pick(r, BONUS), v: pick(r, t.shown) });
     return z;
   }
-  const PRINT = { trio, comet, pearl, lantern, duel };
+  // vault: the vault box with its prize, then 12 spots. A win prints 3 keys (the vault prize) and/or money bags
+  // with their prizes; a face that does not open the vault has at most 2 keys. Other spots are loot with amounts.
+  const LOOT = ['ring', 'watch', 'gem', 'hat'];
+  function vault(r, way, t) {
+    const open = way && way[0] > 0, z = [];
+    for (let i = 0, n = open ? 3 : int(r, 3); i < n; i++) z.push({ k: 'sym', s: 'key' });
+    for (const v of way ? way.slice(1) : []) z.push({ k: 'sym', s: 'bag', v });
+    while (z.length < 12) z.push({ k: 'sym', s: pick(r, LOOT), v: pick(r, t.shown) });
+    return [{ k: 'vault', v: open ? way[0] : pick(r, t.shown) }, ...mix(r, z)];
+  }
+  const PRINT = { trio, comet, pearl, lantern, duel, vault };
 
   // ---------- reading a face by the rules ----------
   // returns { win (cents), hits (zone indexes that make the win, to light up) }
@@ -187,6 +206,12 @@ const Engine = (() => {
         if (hits.some(i => z[i].k === 'hand')) hits.unshift(0);
         break;
       }
+      case 'vault': {
+        const keys = [];
+        z.forEach((c, i) => { if (c.s === 'key') keys.push(i); if (c.s === 'bag') { win += c.v; hits.push(i); } });
+        if (keys.length >= 3) { win += z[0].v; hits.push(0, ...keys); }
+        break;
+      }
     }
     return { win, hits: hits.sort((a, b) => a - b) };
   }
@@ -224,12 +249,12 @@ const Engine = (() => {
     try {
       if (!tk || !T[tk.theme] || !Array.isArray(tk.zones) || !Array.isArray(tk.open) || tk.open.length !== tk.zones.length) return false;
       if (tk.price !== T[tk.theme].price || !Number.isInteger(tk.prize) || tk.prize < 0) return false;
-      const n = { trio: 9, comet: 10, pearl: 12, lantern: 13, duel: 8 }[tk.theme];
+      const n = { trio: 9, comet: 10, pearl: 12, lantern: 13, duel: 8, vault: 13 }[tk.theme];
       return tk.zones.length === n && score(tk).win === tk.prize;
     } catch { return false; }
   }
 
   const rankName = r => ({ 11: 'J', 12: 'Q', 13: 'K', 14: 'A' })[r] || String(r);
-  return { W, T, ORDER, fmt, rng32, buy, score, stats, valid, serial, rankName, SEA, SKY, BONUS };
+  return { W, T, ORDER, fmt, rng32, buy, score, stats, valid, serial, rankName, SEA, SKY, BONUS, LOOT };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

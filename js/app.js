@@ -8,9 +8,10 @@ const fmt = E.fmt;
 const seed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] || 1; };
 const pct = x => (x * 100).toFixed(2) + '%';
 const oneIn = x => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '\u2660\uFE0F' };
+const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '\u2660\uFE0F', vault: '\u{1F510}' };
 const SYM = { shell: '\u{1F41A}', fish: '\u{1F420}', crab: '\u{1F980}', anchor: '\u2693', star: '\u2B50', lantern: '\u{1F3EE}', moon: '\u{1F319}',
-  chime: '\u{1F390}', blossom: '\u{1F338}', dragon: '\u{1F409}', crown: '\u{1F451}', gem: '\u{1F48E}', bell: '\u{1F514}', clover: '\u{1F340}' };
+  chime: '\u{1F390}', blossom: '\u{1F338}', dragon: '\u{1F409}', crown: '\u{1F451}', gem: '\u{1F48E}', bell: '\u{1F514}', clover: '\u{1F340}',
+  key: '\u{1F511}', bag: '\u{1F4B0}', ring: '\u{1F48D}', watch: '\u231A', hat: '\u{1F3A9}' };
 const SUIT = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
 const FOILS = ['silver', 'gold', 'copper', 'holo'], BRUSHES = ['coin', 'wide'];
 
@@ -99,6 +100,7 @@ function zoneHTML(z) {
     case 'sym': return (z.s === 'pearl' ? '<span class="pearl"><i></i></span>' : z.s === 'twin' ? '<span class="pearl two"><i></i><i></i></span>' : `<span class="e" data-s="${z.s}">${SYM[z.s]}</span>`)
       + (z.v != null ? `<b class="v">${fmt(z.v)}</b>` : '');
     case 'row': return `<span class="s">Prize</span><b class="v">${fmt(z.v)}</b>`;
+    case 'vault': return `<span class="e" data-s="vault">${ICON.vault}</span><b class="v">${fmt(z.v)}</b>`;
     case 'mult': return `<b class="big">\u00d7${z.x}</b>`;
     case 'dealer': return card(z.r, z.s);
     case 'hand': return card(z.r, z.s) + `<b class="v">${fmt(z.v)}</b>`;
@@ -113,6 +115,7 @@ const LAYOUT = {
   pearl: Array(12).fill('sym'),
   lantern: ['Three alike in a row win its prize', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'sym', 'sym', 'sym', 'row', 'Multiplier', 'mult'],
   duel: ['Dealer', 'dealer', 'Your cards', ...Array(6).fill('hand'), 'Bonus', 'bonus'],
+  vault: ['Vault', 'vault', 'Find 3 keys', ...Array(12).fill('sym')],
 };
 let cv = null, cx = null, rects = [], labs = [];
 function barcode(seed) {
@@ -148,10 +151,12 @@ function buildTicket(anim) {
 // the scratch area takes the difference) before it gets narrower
 function fit() {
   const st = $('stage').getBoundingClientRect();
+  if (!st.width) return;
   const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, 470)));
-  const th = Math.floor(Math.min(tw / 0.76, Math.max(st.height, tw / 0.86)));
+  const th = Math.floor(Math.max(tw / 0.86, Math.min(st.height, tw / 0.6)));
   document.documentElement.style.setProperty('--tw', tw + 'px');
   document.documentElement.style.setProperty('--th', th + 'px');
+  $('ticket').classList.toggle('tight', th < tw / 0.8);   // little height to spare: the parts sit closer
   const tear = $('ticket').querySelector('.tear');
   if (tear) $('ticket').style.setProperty('--ty', tear.offsetTop + 'px');
   fitSpots();
@@ -215,19 +220,8 @@ function paintFoil() {
   cx.translate(W / 2, H / 2); cx.rotate(-0.35);
   for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
   cx.setTransform(1, 0, 0, 1, 0, 0);
-  // where each spot is, so you know where to scratch: a pressed-in panel (dark top-left edge, light bottom-right) with SCRATCH on it
-  cx.lineWidth = Math.max(1, k * 1.2);
-  rects.forEach(q => {
-    const x = q.x + 2 * k, y = q.y + 2 * k, w = q.w - 4 * k, h = q.h - 4 * k;
-    cx.strokeStyle = '#0000004a'; cx.beginPath(); cx.moveTo(x, y + h); cx.lineTo(x, y); cx.lineTo(x + w, y); cx.stroke();
-    cx.strokeStyle = '#ffffff90'; cx.beginPath(); cx.moveTo(x + w, y); cx.lineTo(x + w, y + h); cx.lineTo(x, y + h); cx.stroke();
-    if (h > tw * 0.07 && w > tw * 0.12) {
-      cx.fillStyle = '#00000026'; cx.font = `400 ${Math.round(Math.min(h * 0.2, tw * 0.035))}px Bungee, sans-serif`;
-      cx.fillText('SCRATCH', q.x + q.w / 2, q.y + q.h / 2);
-    }
-  });
-  // the labels, printed on the foil in dark ink
-  cx.fillStyle = '#2b2f38d0'; cx.font = `700 ${Math.round(tw * 0.03)}px Rubik, sans-serif`;
+  // one sheet of foil: no lines between the spots. The labels are printed on it in light ink
+  cx.fillStyle = '#2b2f3866'; cx.font = `600 ${Math.round(tw * 0.028)}px Rubik, sans-serif`;
   labs.forEach(q => { cx.fillText(q.el.textContent.toUpperCase().split('').join(String.fromCharCode(8202)), q.x + q.w / 2, q.y + q.h / 2); });
   cx.restore();
   if (!tk) {
@@ -416,7 +410,7 @@ function finish() {
 // ---------- buying ----------
 const notEnough = () => `Not enough credit: ${T().name} costs ${fmt(T().price)}, you have ${fmt(S.credit)}`;
 function buy() {
-  if (busy || inPlay()) return false;
+  if (busy || inPlay() || isHome()) return false;
   const t = T();
   if (S.credit < t.price) { setMsg(notEnough(), 'lose'); return false; }
   S.credit -= t.price;
@@ -428,7 +422,54 @@ function buy() {
   render();
   return true;
 }
-let swiped = false;
+// ---------- home: the six tickets; tap one to open it ----------
+const isHome = () => $('app').classList.contains('home');
+// tapping a ticket buys it and opens it ready to scratch (buy = false only shows it: the Menu, and tests)
+function openTicket(id, purchase = true) {
+  if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
+  const card = document.querySelector(`.card[data-t="${id}"]`), from = isHome() && card ? card.getBoundingClientRect() : null;
+  $('app').classList.remove('home');
+  fit();
+  setTheme(id);
+  render();
+  if (purchase && !inPlay()) buy();
+  if (from) dealFrom(from, 0); else play('tick', 0.3);
+  halo();
+  return true;
+}
+function goHome() {
+  if (isHome() || busy) return false;
+  if (inPlay()) { setMsg('Finish this ticket first: scratch it or press Reveal all (R)', ''); return false; }
+  $('app').classList.add('home');
+  render();
+  deal();
+  play('tick', 0.2);
+  return true;
+}
+// a burst of gold light behind a ticket as it opens
+function halo() {
+  const st = $('stage');
+  st.classList.remove('halo');
+  if (fast || RM.matches) return;
+  void st.offsetWidth; st.classList.add('halo');
+  clearTimeout(halo.t); halo.t = setTimeout(() => st.classList.remove('halo'), 900);
+}
+// the cards come in one after another
+function deal() {
+  const g = $('grid');
+  g.classList.remove('enter');
+  if (fast || RM.matches) return;
+  void g.offsetWidth; g.classList.add('enter');
+  clearTimeout(deal.t); deal.t = setTimeout(() => g.classList.remove('enter'), 900);
+}
+// every name on one line, all in the same size: the longest sets it
+function fitCards() {
+  const ns = [...document.querySelectorAll('.cn')];
+  ns.forEach(n => n.parentElement.style.setProperty('--k', 1));
+  let k = 1;
+  for (const n of ns) if (n.scrollWidth > n.parentElement.clientWidth * 0.88) k = Math.min(k, n.parentElement.clientWidth * 0.88 / n.scrollWidth);
+  ns.forEach(n => n.parentElement.style.setProperty('--k', k.toFixed(3)));
+}
 function setTheme(id) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
   if (id === S.theme) return true;
@@ -436,97 +477,21 @@ function setTheme(id) {
   const t = T();
   if (S.credit >= t.price) { note = `${t.name}: ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`; noteTone = ''; }
   buildTicket(false); render();
-  if (!swiped) dealFrom(document.querySelector(`.pick[data-t="${id}"]`));
   return true;
 }
-// ---------- the hand: swipe the ticket to bring up the next or previous one ----------
-const GAP = 8;   // px between the front ticket and the ones held behind it
-let ghosts = null;
-function hand() {
-  const st = $('stage'), idle = !inPlay() && !busy;
-  st.classList.toggle('idle', idle);
-  if (!ghosts) { ghosts = [-1, 1].map(d => { const g = document.createElement('div'); g.className = 'ghost'; g.setAttribute('aria-hidden', 'true'); g.dataset.d = d; st.append(g); return g; }); }
-  const i = E.ORDER.indexOf(S.theme);
-  for (const g of ghosts) {
-    const id = E.ORDER[i + +g.dataset.d];
-    g.hidden = !id;
-    if (!id || g.dataset.t === id) continue;
-    const t = E.T[id];
-    g.dataset.t = id;
-    g.innerHTML = `<b>${t.name.toUpperCase()}</b><small>${fmt(t.price)} \u00b7 win up to ${fmt(t.top)}</small><i></i>`;
-  }
-  place(0);
-}
-// dx: how far the front ticket has been dragged (px); the held ones follow, tilting up into place
-function place(dx) {
-  const tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')), k = Math.min(1, Math.abs(dx) / tw);
-  $('ticket').style.translate = dx ? `${dx}px 0` : '';
-  $('ticket').style.rotate = dx ? `${(dx / tw * 8).toFixed(2)}deg` : '';
-  for (const g of ghosts || []) {
-    const d = +g.dataset.d, coming = Math.sign(dx) === -d ? k : 0;
-    const x = d * (tw + GAP) + dx, rot = d * 6 * (1 - coming), sc = 0.94 + 0.06 * coming;
-    g.style.transform = `translateX(${x}px) rotate(${rot}deg) scale(${sc})`;
-  }
-}
-function wireSwipe() {
-  const st = $('stage');
-  let x0 = 0, y0 = 0, t0 = 0, dx = 0, drag = false, id = null;
-  st.addEventListener('pointerdown', e => {
-    if (inPlay() || busy) return;
-    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; drag = false;
-  }, true);
-  st.addEventListener('pointermove', e => {
-    if (e.pointerId !== id) return;
-    const ddx = e.clientX - x0, ddy = e.clientY - y0;
-    if (!drag) { if (Math.abs(ddx) < 10 || Math.abs(ddx) < Math.abs(ddy)) return; drag = true; try { st.setPointerCapture(id); } catch {} st.classList.add('drag'); }
-    const i = E.ORDER.indexOf(S.theme), edge = (ddx > 0 && i === 0) || (ddx < 0 && i === E.ORDER.length - 1);
-    dx = edge ? ddx * 0.3 : ddx;     // nothing more that way: it gives a little, then springs back
-    place(dx);
-  }, true);
-  const end = e => {
-    if (e.pointerId !== id) return;
-    id = null; st.classList.remove('drag');
-    if (!drag) return;
-    drag = false;
-    const tw = $('ticket').offsetWidth, v = dx / Math.max(1, performance.now() - t0), i = E.ORDER.indexOf(S.theme);
-    const dir = (dx < -tw * 0.22 || v < -0.6) ? 1 : (dx > tw * 0.22 || v > 0.6) ? -1 : 0, next = E.ORDER[i + dir];
-    settle(dir && next ? next : null, dir);
-  };
-  st.addEventListener('pointerup', end, true); st.addEventListener('pointercancel', end, true);
-}
-// finish a swipe: the next ticket comes all the way up (or the front one springs back)
-function settle(next, dir) {
-  const tw = $('ticket').offsetWidth, calm = fast || RM.matches;
-  const go = () => {
-    if (next) { swiped = true; setTheme(next); swiped = false; play('tick', 0.3); }
-    place(0);
-  };
-  if (calm) return go();
-  const from = parseFloat($('ticket').style.translate) || 0, to = next ? -dir * (tw + GAP) : 0, t0 = performance.now(), dur = 220;
-  const step = now => {
-    const f = Math.min(1, (now - t0) / dur), e = 1 - (1 - f) ** 3;
-    place(from + (to - from) * e);
-    if (f < 1) requestAnimationFrame(step); else go();
-  };
-  requestAnimationFrame(step);
-}
-function step(dir) {
-  if (inPlay() || busy) return false;
-  const next = E.ORDER[E.ORDER.indexOf(S.theme) + dir];
-  if (!next) return false;
-  settle(next, dir);
-  return true;
-}
-// the ticket you picked in the row comes out of its tab and grows into place
-function dealFrom(tab) {
-  if (fast || RM.matches || !tab) return;
-  const el = $('ticket'), a = tab.getBoundingClientRect(), b = el.getBoundingClientRect();
+// the ticket you tapped on the home screen grows out of its card into place
+function dealFrom(a, rot = -6) {
+  if (fast || RM.matches || !a) return;
+  // where the ticket sits when still (its own print animation may be scaling it right now)
+  const el = $('ticket'), st = $('stage').getBoundingClientRect();
+  const b = { left: st.left + el.offsetLeft, top: st.top + el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
   if (!b.width) return;
+  el.classList.remove('print');
   const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2), k = a.width / b.width;
   el.getAnimations().forEach(x => x.cancel());
   el.animate([
-    { transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)}) rotate(-6deg)`, opacity: 0.4 },
-    { transform: `translate(${dx * 0.15}px,${dy * 0.15}px) scale(1.03) rotate(1deg)`, opacity: 1, offset: 0.7 },
+    { transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)}) rotate(${rot}deg)`, opacity: 0.6 },
+    { transform: `translate(${dx * 0.15}px,${dy * 0.15}px) scale(1.03)`, opacity: 1, offset: 0.7 },
     { transform: 'none', opacity: 1 }
   ], { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' });
   play('tick', 0.3);
@@ -560,6 +525,7 @@ function fitMsg() {
 function message() {
   const tk = shown(), t = T();
   if (note) return setMsg(note, noteTone);
+  if (isHome()) return setMsg(S.credit < 100 ? 'Out of credit: reset it for free below' : 'Tap a ticket to open it');
   if (inPlay() && tk) {
     const n = tk.open.filter(Boolean).length;
     return setMsg(n ? `${n} of ${tk.open.length} spots uncovered` : 'Scratch the foil, or press Reveal all');
@@ -570,12 +536,14 @@ function message() {
 }
 function render() {
   const t = T(), live = inPlay();
-  document.querySelectorAll('.pick').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.t === S.theme));
-    b.disabled = busy || (live && b.dataset.t !== S.tk.theme);
+  const home = isHome();
+  document.querySelectorAll('.card').forEach(b => {
+    const short = S.credit < E.T[b.dataset.t].price;
+    b.classList.toggle('short', short);
+    b.setAttribute('aria-label', b.dataset.name + (short ? ', not enough credit' : ''));
   });
   $('vCredit').textContent = fmt(S.credit);
-  $('vPrice').textContent = fmt(t.price);
+  $('vPrice').textContent = home ? '\u2014' : fmt(t.price);
   const l = $('vLast');
   l.textContent = S.last == null ? '\u2014' : fmt(S.last);
   l.classList.toggle('pos', S.last > 0);
@@ -584,9 +552,9 @@ function render() {
   $('buy').disabled = busy || live || S.credit < t.price;
   $('reveal').disabled = busy || !live;
   const broke = !live && S.credit < 100;
+  $('app').classList.toggle('broke', broke);
   for (const [id, on] of [['playCtl', !broke], ['brokeCtl', broke]]) { $(id).classList.toggle('off', !on); $(id).inert = !on; }
   message();
-  hand();
   // a note is shown once: the next change of state replaces it
   note = ''; noteTone = '';
 }
@@ -652,7 +620,8 @@ function renderMenu(confirming = false) {
   document.querySelectorAll('.brushopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.brush === S.brush)));
 }
 function buildStatic() {
-  $('picker').innerHTML = E.ORDER.map((id, i) => `<button class="pick" data-t="${id}" aria-pressed="false" aria-label="${E.T[id].name}, ${fmt(E.T[id].price)}" title="${E.T[id].name} (${i + 1})"><i>${ICON[id]}</i><span>${fmt(E.T[id].price)}</span></button>`).join('');
+  $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
+    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('');
   $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false"><em>${ICON[id]}</em>${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
   $('rulesList').innerHTML = E.ORDER.map(id => {
     const t = E.T[id], s = E.stats(id);
@@ -662,6 +631,7 @@ function buildStatic() {
       pearl: 'Twelve sea spots. Every pearl and every pair of twin pearls on the ticket pays.',
       lantern: 'Three rows of three symbols, each with its prize box. The multiplier (\u00d71, \u00d72, \u00d73, \u00d75 or \u00d710) applies to the total of the winning rows; on a ticket with no winning row it has nothing to multiply.',
       duel: 'Card order from low to high: 2, 3 \u2026 10, J, Q, K, A. Suits do not matter. Six of your cards against one dealer card.',
+      vault: 'Twelve spots and the vault box. Keys open the vault only when there are three of them; a ticket never shows more than three.',
     }[id];
     return `<h4>${ICON[id]} ${t.name} \u00b7 ${fmt(t.price)}</h4><p>${t.rule} ${extra}</p><p>Top prize ${fmt(t.top)} \u00b7 any prize 1 in ${oneIn(s.oneIn)} \u00b7 return to player ${pct(s.rtp)} (exact).</p>`;
   }).join('');
@@ -687,10 +657,10 @@ function applyLook() {
 
 // ---------- wiring ----------
 buildStatic();
-$('picker').addEventListener('click', e => { const b = e.target.closest('.pick'); if (b) setTheme(b.dataset.t); });
-$('tkOpts').addEventListener('click', e => { const b = e.target.closest('.tko'); if (b && setTheme(b.dataset.tk)) renderMenu(); });
+$('grid').addEventListener('click', e => { const b = e.target.closest('.card'); if (b) openTicket(b.dataset.t); });
+$('back').onclick = goHome;
+$('tkOpts').addEventListener('click', e => { const b = e.target.closest('.tko'); if (b && (isHome() ? openTicket(b.dataset.tk, false) : setTheme(b.dataset.tk))) renderMenu(); });
 $('buy').onclick = buy;
-wireSwipe();
 $('reveal').onclick = revealAll;
 $('reset').onclick = () => { if (S.credit < 100) doReset(); };
 document.querySelectorAll('.foilopt').forEach(b => b.addEventListener('click', () => {
@@ -714,25 +684,30 @@ document.addEventListener('pointerup', e => { const b = e.target.closest && e.ta
 addEventListener('keydown', e => {
   if ($('menu').open || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), onButton = e.target.closest && e.target.closest('button');
-  if (k === ' ' || k === 'enter') { if (onButton) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
+  if (k === 'escape' || k === 'backspace') { e.preventDefault(); return goHome(); }
+  if (k === ' ' || k === 'enter') { if (onButton || isHome()) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
   if (k === 'r') { e.preventDefault(); return revealAll(); }
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
-  if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); return step(k === 'arrowright' ? 1 : -1); }
-  if (/^[1-5]$/.test(k)) { e.preventDefault(); if (!setTheme(E.ORDER[+k - 1])) setMsg(`Finish this ticket first: press Reveal all (R)`, ''); }
+  if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg(`Finish this ticket first: press Reveal all (R)`, ''); }
 });
-new ResizeObserver(() => { fit(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); }).observe($('stage'));
+const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); });
+ro.observe($('stage')); ro.observe($('grid'));
 
 document.documentElement.dataset.foil = S.foil;
+$('app').classList.toggle('home', !inPlay());
 buildTicket(false);
 // a ticket that was fully uncovered but not yet paid when the page closed is paid now
 if (S.tk && !S.tk.paid && S.tk.open.every(Boolean)) finish();
 else if (inPlay() && S.tk.open.some(Boolean) && !note) note = 'Ticket restored after reload: spots already uncovered stay uncovered';
 render();
 renderMute();
-document.fonts?.ready.then(() => { if (cv) { delete cv.dataset.painted; fit(); } });
+if (isHome()) deal();
+document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
 
 if (TEST) window.__lf = {
   get S() { return S; }, get busy() { return busy; }, E, save,
+  // open a ticket without buying it, so a test can choose the prize before it buys
+  show(id) { return openTicket(id, false); },
   // fast: no motion and no waiting, so a test never waits on the clock
   set fast(v) { fast = v; document.documentElement.classList.toggle('fast', !!v); },
   // the next ticket bought prints this prize row (index into the ticket's table, or -1 for no prize) and way

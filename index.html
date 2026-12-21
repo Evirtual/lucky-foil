@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lucky Foil 5">
-<meta name="description" content="Lucky Foil 5: free-play scratch tickets with five tickets and their own rules. Exact odds shown. Free credits only, no real money.">
+<meta name="description" content="Lucky Foil 5: free-play scratch tickets with six tickets, each with its own rules. Exact odds shown. Free credits only, no real money.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19,14 +19,15 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div id="app">
+<div id="app" class="home">
   <header class="top">
     <button class="icon" id="menuBtn" aria-label="Menu: tickets, odds, look, rules and credit" title="Menu: tickets, odds, look, rules and credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
     <h1 class="brand" aria-label="Lucky Foil 5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.6 6 6.4.6-4.9 4.3 1.5 6.3L12 16.4l-5.6 3.3 1.5-6.3L3 9.1l6.4-.6z"/></svg><span>LUCKY FOIL</span><b>5</b></h1>
     <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
   </header>
 
-  <nav id="picker" role="group" aria-label="Tickets"></nav>
+  <section id="home" aria-label="Choose a ticket"><div id="grid"></div></section>
+  <nav id="bar"><button id="back" title="All tickets (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>All tickets</button></nav>
 
   <main id="stage" aria-label="Scratch ticket">
     <div id="ticket"></div>

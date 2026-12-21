@@ -16,11 +16,12 @@ const PUBLISHED = {
   pearl: { price: 300, rtp: 0.64, oneIn: '3.48', top: 1500000 },
   lantern: { price: 500, rtp: 0.67, oneIn: '3.41', top: 2000000 },
   duel: { price: 1000, rtp: 0.725, oneIn: '3.62', top: 2500000 },
+  vault: { price: 2000, rtp: 0.75, oneIn: '2.70', top: 5000000 },
 };
 
-test('five tickets, each with its own price, rules and prize table', () => {
-  assert.deepEqual(E.ORDER, ['trio', 'comet', 'pearl', 'lantern', 'duel']);
-  assert.equal(new Set(E.ORDER.map(id => E.T[id].price)).size, 5);
+test('six tickets, each with its own price, rules and prize table', () => {
+  assert.deepEqual(E.ORDER, ['trio', 'comet', 'pearl', 'lantern', 'duel', 'vault']);
+  assert.equal(new Set(E.ORDER.map(id => E.T[id].price)).size, 6);
   for (const id of E.ORDER) {
     const t = E.T[id];
     assert.ok(t.name && t.rule && t.tiers.length >= 7, id);
@@ -105,6 +106,11 @@ test('faces follow their rules: sizes, numbers, symbols and cards', () => {
     const duel = E.buy('duel', s).zones;
     assert.equal(duel.length, 8); assert.equal(duel[0].k, 'dealer'); assert.equal(duel[7].k, 'bonus');
     assert.ok(duel.slice(0, 7).every(c => c.r >= 2 && c.r <= 14 && 'SHDC'.includes(c.s)));
+    const vault = E.buy('vault', s), vz = vault.zones, keys = vz.filter(c => c.s === 'key').length;
+    assert.equal(vz.length, 13); assert.equal(vz[0].k, 'vault'); assert.ok(E.T.vault.shown.includes(vz[0].v));
+    assert.ok(vz.slice(1).every(c => c.s === 'key' ? c.v === undefined : ['bag', ...E.LOOT].includes(c.s) && E.T.vault.shown.includes(c.v)));
+    assert.ok(keys <= 3, 'never more than 3 keys');
+    if (keys < 3) assert.ok(!E.score(vault).hits.includes(0), 'a shut vault is not lit');
   }
 });
 
