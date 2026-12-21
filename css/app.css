@@ -53,7 +53,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 /* the spade is a black emoji on Android, lost on the green card: drawn as a white suit instead */
 .ci .suit{font:400 1.25em/1 "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;font-variant-emoji:text;color:#fff;text-shadow:0 0 .12em #ffe39a99}
 .cw{font:700 min(7.4cqw,8cqh)/1.15 Rubik;color:#ffffffd8}
-.cw b{display:block;font-weight:800;font-size:1.35em;color:var(--gold2)}
+.cw b{display:block;margin-top:.3em;font-weight:800;font-size:1.35em;color:var(--gold2)}
 .cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;
   background:linear-gradient(135deg,var(--fo1),var(--fo2) 30%,var(--fo3) 50%,var(--fo2) 75%,var(--fo4));box-shadow:0 0 0 1.5px #ffe39acc,inset 0 1px 0 #fff8}
 .cf b{font:400 min(9.5cqw,11cqh)/1 Bungee,sans-serif;color:#2b2f37;text-shadow:0 1px 0 #ffffff80}
@@ -103,7 +103,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   -webkit-text-stroke:calc(var(--tw)*.003) #00000055;
   text-shadow:0 calc(var(--tw)*.004) 0 var(--c2),0 calc(var(--tw)*.009) 0 #0007,0 0 calc(var(--tw)*.05) #ffe39a55;white-space:nowrap}
 .tu{display:flex;justify-content:center;align-items:center;gap:calc(var(--tw)*.025);font:700 calc(var(--tw)*.038)/1 Rubik;white-space:nowrap}
-.tu b,.tu span{display:flex;align-items:baseline;gap:.35em;padding:calc(var(--tw)*.011) calc(var(--tw)*.028);border-radius:999px;font-weight:800}
+.tu b,.tu span{display:flex;align-items:baseline;gap:.35em;padding:calc(var(--tw)*.017) calc(var(--tw)*.028);border-radius:999px;font-weight:800}
 .tu b{background:#0007;color:var(--gold2);box-shadow:inset 0 0 0 1px #ffe39a66}
 .tu span{background:linear-gradient(var(--gold2),var(--gold));color:#3a2400;box-shadow:0 calc(var(--tw)*.005) 0 #7a5212}
 .tu small{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
@@ -250,9 +250,9 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 /* bottom panel */
 #panel{flex:none;display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;max-width:520px;margin:0 auto;border-radius:14px;overflow:hidden;background:var(--deep);border:1px solid #f5c45166}
-#panel div{padding:7px 6px 8px;text-align:center;overflow:hidden}
+#panel div{padding:9px 6px 10px;text-align:center;overflow:hidden}
 #panel div+div{border-left:1px solid #f5c45133}
-#panel small{display:block;font:600 11px/1 Rubik;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--tint) 67%,transparent);margin-bottom:5px}
+#panel small{display:block;font:600 11px/1 Rubik;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--tint) 67%,transparent);margin-bottom:7px}
 #panel b{display:block;font:400 clamp(14px,2.4dvh,19px)/1.1 Bungee,sans-serif;color:var(--gold2);white-space:nowrap;overflow:hidden}
 #panel b.pos{color:var(--win)}
 #panel b.bump{animation:bump .45s ease-out}
