@@ -95,6 +95,12 @@ function checkLayout(label) {
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
+  // on a phone the blocks stack with one gap between each: header, ticket, message, buttons, stat bar
+  if (vw < 700) {
+    const seq = ['.top', '#stage', '#msg', '#controls', '#panel'].map(q).filter(e => e && e.offsetParent !== null).map(rect).sort((a, b) => a.top - b.top);
+    const gaps = seq.slice(1).map((r, i) => r.top - seq[i].bottom);
+    ok(Math.max(...gaps) - Math.min(...gaps) <= 1.5, `${label}: gaps between the blocks differ (${gaps.map(g => g.toFixed(1)).join(', ')})`);
+  }
   const tk = rect($('ticket')), st = rect($('stage')), axis = mid(rect(q('.top')));
   ok(inside(tk, st, 1), `${label}: the ticket leaves its space`);
   ok(tk.width >= Math.min(260, vw - 40) || tk.height >= st.height - 2, `${label}: ticket only ${tk.width.toFixed(0)}px wide`);
