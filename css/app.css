@@ -77,6 +77,14 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .play canvas.gone{opacity:0;transition:opacity .4s}
 .play canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;cursor:pointer;z-index:2}
 .play.live canvas{cursor:crosshair}
+/* the coin that scratches for Reveal all, and the flakes that come off the foil */
+#coin{position:absolute;left:0;top:0;z-index:3;width:calc(var(--tw)*.11);aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .15s;
+  background:radial-gradient(circle at 35% 30%,#fff6cf,#f3c54a 40%,#b8841c 75%,#7a5410);box-shadow:inset 0 0 0 2px #fff3,inset 0 0 0 calc(var(--tw)*.012) #b8841c88,0 4px 10px #0007}
+#coin::after{content:'5';position:absolute;inset:0;display:grid;place-items:center;font:400 calc(var(--tw)*.055)/1 Bungee,sans-serif;color:#7a5410}
+#coin.on{opacity:1}
+.flake{position:absolute;z-index:3;width:5px;height:4px;border-radius:1px;pointer-events:none;background:linear-gradient(135deg,var(--fo1),var(--fo2));box-shadow:0 1px 1px #0005;
+  animation:flake .55s ease-in forwards}
+@keyframes flake{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
 .lab{grid-column:1/-1;align-self:stretch;padding:calc(var(--tw)*.014) 0 calc(var(--tw)*.01);text-align:center;font:700 calc(var(--tw)*.028)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;
   color:color-mix(in srgb,var(--c2) 75%,#000);background:color-mix(in srgb,var(--c1) 14%,transparent)}
 /* a spot: printed on paper, under the foil */

@@ -70,6 +70,7 @@ function play(k, vol = 1) {
 }
 // the scratch: filtered noise, louder the faster you rub
 function scratchSound(speed) {
+  if (TEST && !S.mute) window.__scratched = (window.__scratched || 0) + 1;   // tests read that the scratch was heard
   if (S.mute || !AC) return;
   try {
     if (!noise) {
@@ -133,7 +134,7 @@ function buildTicket(anim) {
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
     <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
     <p class="tr">${t.rule}</p>
-    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
+    <div class="play${tk && !tk.paid ? ' live' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
     <div class="tear" aria-hidden="true"></div>
     <div class="stub">${barcode(tk ? tk.seed : 0)}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
   cv = $('foil'); cx = cv.getContext('2d', { willReadFrequently: true });
@@ -190,9 +191,13 @@ function paintFoil() {
   cx.fillStyle = g; rr(cx, 0, 0, W, H, tw * 0.03); cx.fill();
   cx.save(); cx.clip();
   // diagonal sheen, like light on metal
-  for (const [at, a] of [[0.22, 0.35], [0.3, 0.18], [0.68, 0.28]]) {
+  // brushed bands, then a bright sheen across: it reads as metal, not grey paper
+  const band = cx.createLinearGradient(0, 0, 0, H);
+  for (let i = 0; i <= 12; i++) band.addColorStop(i / 12, i & 1 ? '#00000014' : '#ffffff10');
+  cx.fillStyle = band; cx.fillRect(0, 0, W, H);
+  for (const [at, a] of [[0.2, 0.55], [0.28, 0.25], [0.62, 0.4], [0.7, 0.18]]) {
     const sh = cx.createLinearGradient(0, 0, W, H);
-    sh.addColorStop(Math.max(0, at - 0.06), '#ffffff00'); sh.addColorStop(at, `rgba(255,255,255,${a})`); sh.addColorStop(Math.min(1, at + 0.06), '#ffffff00');
+    sh.addColorStop(Math.max(0, at - 0.08), '#ffffff00'); sh.addColorStop(at, `rgba(255,255,255,${a})`); sh.addColorStop(Math.min(1, at + 0.08), '#ffffff00');
     cx.fillStyle = sh; cx.fillRect(0, 0, W, H);
   }
   // grain
@@ -206,10 +211,17 @@ function paintFoil() {
   cx.translate(W / 2, H / 2); cx.rotate(-0.35);
   for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
   cx.setTransform(1, 0, 0, 1, 0, 0);
-  // where each spot is, so you know where to scratch: a faint frame
-  cx.strokeStyle = '#00000038'; cx.lineWidth = k; cx.setLineDash([k * 1.5, k * 3]);
-  rects.forEach(q => { cx.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1); });
-  cx.setLineDash([]);
+  // where each spot is, so you know where to scratch: a pressed-in panel (dark top-left edge, light bottom-right) with SCRATCH on it
+  cx.lineWidth = Math.max(1, k * 1.2);
+  rects.forEach(q => {
+    const x = q.x + 2 * k, y = q.y + 2 * k, w = q.w - 4 * k, h = q.h - 4 * k;
+    cx.strokeStyle = '#0000004a'; cx.beginPath(); cx.moveTo(x, y + h); cx.lineTo(x, y); cx.lineTo(x + w, y); cx.stroke();
+    cx.strokeStyle = '#ffffff90'; cx.beginPath(); cx.moveTo(x + w, y); cx.lineTo(x + w, y + h); cx.lineTo(x, y + h); cx.stroke();
+    if (h > tw * 0.07 && w > tw * 0.12) {
+      cx.fillStyle = '#00000026'; cx.font = `400 ${Math.round(Math.min(h * 0.2, tw * 0.035))}px Bungee, sans-serif`;
+      cx.fillText('SCRATCH', q.x + q.w / 2, q.y + q.h / 2);
+    }
+  });
   // the labels, printed on the foil in dark ink
   cx.fillStyle = '#2b2f38d0'; cx.font = `700 ${Math.round(tw * 0.03)}px Rubik, sans-serif`;
   labs.forEach(q => { cx.fillText(q.el.textContent.toUpperCase().split('').join(String.fromCharCode(8202)), q.x + q.w / 2, q.y + q.h / 2); });
@@ -238,8 +250,23 @@ function clearSpot(q, alpha = 1) {
 let down = null, checkT = 0;
 const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
 function pt(e) { const r = cv.getBoundingClientRect(), k = dpr(); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, t: e.timeStamp || performance.now() }; }
+let flakeT = 0;
+// little bits of foil come off where the coin goes
+function flakes(x, y) {
+  if (fast || RM.matches) return;
+  const now = performance.now(); if (now - flakeT < 35) return; flakeT = now;
+  const play = $('play'); if (!play) return;
+  const k = dpr(), ox = cv.offsetLeft, oy = cv.offsetTop;
+  for (let i = 0; i < 3; i++) {
+    const f = document.createElement('i'); f.className = 'flake';
+    f.style.left = (ox + x / k) + 'px'; f.style.top = (oy + y / k) + 'px';
+    f.style.setProperty('--dx', (Math.random() * 40 - 20).toFixed(1) + 'px'); f.style.setProperty('--dy', (14 + Math.random() * 26).toFixed(1) + 'px'); f.style.setProperty('--r', (Math.random() * 540 - 270 | 0) + 'deg');
+    f.addEventListener('animationend', () => f.remove()); play.append(f);
+  }
+}
 function rub(a, b) {
   const w = brushW();
+  flakes(b.x, b.y);
   cx.save();
   cx.globalCompositeOperation = 'destination-out';
   cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.lineWidth = w;
@@ -307,16 +334,36 @@ function openZone(i, wipe = false) {
   });
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// Reveal all: a coin zig-zags over a spot, scratching for real (same strokes, sound and flakes as your finger)
+function autoScratch(q, dur) {
+  const w = brushW(), rows = Math.max(2, Math.ceil(q.h / (w * 0.7))), pts = [];
+  for (let r = 0; r <= rows; r++) pts.push({ x: q.x + q.w * (r & 1 ? 0.9 : 0.1), y: q.y + q.h * (0.08 + 0.84 * r / rows) });
+  const seg = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y)), total = seg.reduce((a, b) => a + b, 0);
+  const at = d => { let i = 0; while (i < seg.length - 1 && d > seg[i]) d -= seg[i++]; const f = Math.min(1, d / seg[i]); return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f }; };
+  const coin = $('coin'), k = dpr();
+  return new Promise(res => {
+    const t0 = performance.now(); let prev = pts[0];
+    const step = now => {
+      const f = Math.min(1, (now - t0) / dur), cur = at(total * f);
+      rub(prev, cur); prev = cur; scratchSound(14);
+      if (coin) coin.style.transform = `translate(${cv.offsetLeft + cur.x / k}px,${cv.offsetTop + cur.y / k}px) translate(-50%,-50%) rotate(${(f * 50 - 25) | 0}deg)`;
+      if (f < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
 async function revealAll() {
   if (!inPlay() || busy) return;
   busy = true; render();
   const tk = S.tk, left = tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
   if (fast || RM.matches) left.forEach(i => openZone(i));
   else {
-    // one after another in reading order, each with a soft tick
-    const all = [];
-    for (const i of left) { all.push(openZone(i, true)); play('tick', 0.18); await wait(Math.max(45, 110 - left.length * 5)); }
-    await Promise.all(all);
+    // spot by spot in reading order, about a second for the whole ticket
+    const per = Math.max(70, Math.min(170, 1000 / left.length)), coin = $('coin');
+    if (coin) coin.classList.add('on');
+    for (const i of left) { await autoScratch(rects[i], per); openZone(i); play('tick', 0.18); }
+    if (coin) coin.classList.remove('on');
+    scratchQuiet();
   }
   busy = false;
   finish();
