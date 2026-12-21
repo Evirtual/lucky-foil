@@ -202,6 +202,24 @@ const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel'];
     await open(412, 923);
   });
 
+  await t('picking a ticket in the row: it comes out of the tab you tapped and grows into place (short, none with reduced motion)', async () => {
+    await open(412, 923);
+    if (W.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    W.__lf.fast = false;
+    const tab = W.document.querySelectorAll('.pick')[4];
+    tab.click(); await sleep(30);
+    const anim = $('ticket').getAnimations()[0];
+    ok(anim, 'the ticket moves');
+    const from = anim.effect.getKeyframes()[0].transform, m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(from) || [];
+    const tr = tab.getBoundingClientRect(), tk = $('ticket').getBoundingClientRect();
+    ok(+m[1] > 0 === (tr.left + tr.width / 2 > tk.left + tk.width / 2) && +m[2] < 0, 'it starts at the tab: ' + from);
+    ok(+m[3] < 0.5, 'it starts small, the size of the tab');
+    ok(anim.effect.getTiming().duration <= 500, 'short');
+    await sleep(550);
+    eq($('ticket').getAnimations().length, 0, 'done');
+    await open(412, 923);
+  });
+
   await t('Reveal all scratches for real: a coin goes over every spot with the scratch sound and flakes, in under 1.6 seconds', async () => {
     await open(412, 923, fresh({ mute: false }));
     W.__lf.fast = false;

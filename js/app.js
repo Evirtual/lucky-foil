@@ -435,7 +435,22 @@ function setTheme(id) {
   const t = T();
   if (S.credit >= t.price) { note = `${t.name}: ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`; noteTone = ''; }
   buildTicket(false); render();
+  dealFrom(document.querySelector(`.pick[data-t="${id}"]`));
   return true;
+}
+// the ticket you picked in the row comes out of its tab and grows into place
+function dealFrom(tab) {
+  if (fast || RM.matches || !tab) return;
+  const el = $('ticket'), a = tab.getBoundingClientRect(), b = el.getBoundingClientRect();
+  if (!b.width) return;
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2), k = a.width / b.width;
+  el.getAnimations().forEach(x => x.cancel());
+  el.animate([
+    { transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)}) rotate(-6deg)`, opacity: 0.4 },
+    { transform: `translate(${dx * 0.15}px,${dy * 0.15}px) scale(1.03) rotate(1deg)`, opacity: 1, offset: 0.7 },
+    { transform: 'none', opacity: 1 }
+  ], { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' });
+  play('tick', 0.3);
 }
 function doReset() {
   if (busy || inPlay()) return false;
