@@ -318,3 +318,7 @@ dialog::backdrop{background:#000a}
 #ticket .lab{padding:0}
 #ticket .z .cd{height:min(calc(var(--tw)*.135),calc(var(--th)*.085))}
 #ticket .z.dealer .cd{height:min(calc(var(--tw)*.19),calc(var(--th)*.12))}
+/* label and amount: each line trimmed to its letters (top of the capitals to the baseline), so the three gaps, edge to label, label to amount and amount to edge, are the same size as seen */
+@supports (text-box:trim-both cap alphabetic){#panel div{padding:12px 6px 12.7px}#panel small{text-box:trim-both cap alphabetic;margin-bottom:13px}#panel b{text-box:trim-both cap alphabetic;overflow-x:clip;overflow-y:visible}}
+/* in each cell the label sits at the top and the amount at the bottom: an amount shrunk to fit keeps the same baseline and the same gap below */
+@supports (text-box:trim-both cap alphabetic){#panel>div{display:flex;flex-direction:column;justify-content:space-between}}
