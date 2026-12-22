@@ -418,8 +418,13 @@ function finish() {
     const big = win >= t.price * 20;
     note = `${big ? 'Big win! ' : 'Winner! '}This ticket pays ${fmt(win)}` + (saveFailed ? ' (not saved on this device)' : '');
     noteTone = big ? 'gold' : 'win';
-    play(big ? 'big' : 'win', 0.8);
-    coins(big ? 26 : 12);
+    if (big) {
+      // a big ticket gets the whole screen, like the slot's big wins: Big, Mega or Epic by how many times its price it paid
+      const x = win / t.price, tier = x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb,#ff9ae6 45%,#ff3fb8 80%,#8a0f62)', 'drop-shadow(0 4px 0 #4a0634) drop-shadow(0 0 24px #ff5ad1aa)']
+        : x >= 25 ? ['Mega win!', '#5ad1ff', 'linear-gradient(#f0fbff,#9ae6ff 45%,#2fb4ff 80%,#0b4f8a)', 'drop-shadow(0 4px 0 #062a4a) drop-shadow(0 0 24px #5ad1ffaa)'] : ['Big win!', '#ffc83a'];
+      celebrate({ title: tier[0], rc: tier[1], grad: tier[2], shadow: tier[3], line: `${t.name} \u00b7 ${Math.floor(x)}\u00d7 the ticket`, amount: win,
+        coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`], sound: () => play('big', .9) });
+    } else { play('win', 0.8); coins(12); }
     bumpEl($('vCredit'));
   } else { note = 'No prize on this ticket' + (S.credit < 100 ? ': out of credit, reset it for free below' : '') + (saveFailed ? ' (not saved on this device)' : ''); noteTone = 'lose'; }
   render();
@@ -724,7 +729,94 @@ renderMute();
 if (isHome()) deal();
 document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
 
+// ---------- celebration: a full-screen moment for something big, in the style of the slot's big wins ----------
+// celebrate({ title, line, amount, text, sub, art, rc, grad, shadow, coins, sound, quiet }) shows it; a tap closes it once the amount has landed.
+// amount (a number) counts up as +x.xx with the clink of chips; or text is shown as it is. Static with reduced motion.
+const cel = document.createElement('div');
+cel.id = 'cel'; cel.hidden = true;
+cel.setAttribute('role', 'dialog'); cel.setAttribute('aria-modal', 'true'); cel.setAttribute('aria-labelledby', 'celTitle'); cel.setAttribute('aria-describedby', 'celLine celAmt celSub');
+cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><div class="art" aria-hidden="true"></div><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
+document.body.append(cel);
+function celebrate(o) {
+  const q = s => cel.querySelector(s), amt = q('#celAmt');
+  cel.style.setProperty('--rc', o.rc);
+  if (o.grad) cel.style.setProperty('--grad', o.grad); else cel.style.removeProperty('--grad');
+  if (o.shadow) cel.style.setProperty('--tsh', o.shadow); else cel.style.removeProperty('--tsh');
+  q('.art').innerHTML = o.art || '';
+  q('#celTitle').textContent = o.title; q('#celLine').textContent = o.line || '';
+  q('#celSub').replaceChildren(...(o.sub || []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
+  const final = o.amount != null ? '+' + fmt(o.amount) : o.text || '';
+  cel.dataset.quiet = o.quiet ? '1' : '';
+  cel.hidden = false; cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
+  // the title and the amount keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
+  celFit(q('#celTitle')); amt.textContent = final; celFit(amt);
+  celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
+  const calm = CEL_FAST() || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = q('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
+  const N = !o.coins || CEL_FAST() ? 0 : calm ? 12 : o.coins;
+  const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
+  let alive = true;
+  const draw = () => {
+    if (!alive) return;
+    ctx.clearRect(0, 0, W, H);
+    for (const c of coins) {
+      if (!calm) { c.vy += .12 * dpr; c.x += c.vx; c.y += c.vy; c.a += c.va; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
+      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(Math.abs(Math.cos(c.a)) * .9 + .1, 1);
+      const g = ctx.createRadialGradient(-c.r * .3, -c.r * .3, c.r * .1, 0, 0, c.r); g.addColorStop(0, '#fff6b8'); g.addColorStop(.5, '#ffc21a'); g.addColorStop(1, '#a85a00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#7a3f00'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, c.r * .62, 0, 6.283); ctx.strokeStyle = '#ffe58a'; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); ctx.restore();
+    }
+    if (!calm) requestAnimationFrame(draw);
+  };
+  if (N) draw(); else ctx.clearRect(0, 0, W, H);
+  let counting = o.amount > 0 && !calm, pos = 0, rate = 1 / (o.ms || 1800), last = 0, lastChip = 0, shownAt = 0;
+  const landed = () => { counting = false; amt.textContent = final; shownAt = performance.now(); cel.classList.remove('pulse'); void cel.offsetWidth; cel.classList.add('pulse'); };
+  const step = now => {
+    if (!counting || !alive) return;
+    pos = Math.min(1, pos + (now - last) * rate); last = now;
+    amt.textContent = '+' + fmt(o.amount * (1 - Math.pow(1 - pos, 3)));
+    if (now - lastChip > 200) { CEL_TICK(); lastChip = now; }
+    if (pos < 1) requestAnimationFrame(step); else landed();
+  };
+  if (counting) { amt.textContent = '+' + fmt(0); setTimeout(() => { last = performance.now(); requestAnimationFrame(step); }, 450); }
+  else landed();
+  if (o.sound && !CEL_FAST()) setTimeout(o.sound, 120);
+  return new Promise(done => {
+    const tap = () => {
+      if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
+      if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
+      alive = false; cel.hidden = true; cel.onclick = null; removeEventListener('keydown', key, true); done();
+    };
+    const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
+    cel.onclick = tap; addEventListener('keydown', key, true);
+  });
+}
+// the words of an element, counted per line they sit on
+function celRows(x) {
+  const out = new Map(), tw = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), rg = document.createRange();
+  for (let n; (n = tw.nextNode());) for (const m of n.data.matchAll(/\S+/g)) {
+    rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+    const top = Math.round(rg.getClientRects()[0]?.top / 4); out.set(top, (out.get(top) || 0) + 1);
+  }
+  return [...out.values()];
+}
+// a small line may wrap, but no word is left on a line alone: if one would be, the line gets a little smaller
+function celNoLone(x) {
+  x.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(x).fontSize), k = 0;
+  const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
+  while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
+}
+// the title keeps to one line: smaller if it must
+function celFit(t, min = 16) {
+  t.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(t).fontSize), k = 0;
+  while (t.scrollWidth > t.clientWidth + .5 && fs > min && k++ < 80) { fs -= .5; t.style.fontSize = fs + 'px'; }
+}
+const CEL_FAST = () => fast, CEL_TICK = () => play('chip', .35);
 if (TEST) window.__lf = {
+  celebrate,
   get S() { return S; }, get busy() { return busy; }, E, save,
   // open a ticket without buying it, so a test can choose the prize before it buys
   show(id) { return openTicket(id, false); },
