@@ -105,12 +105,13 @@ function checkLayout(label) {
   ok(inside(tk, st, 1), `${label}: the ticket leaves its space`);
   ok(tk.width >= Math.min(260, vw - 40) || tk.height >= st.height - 2, `${label}: ticket only ${tk.width.toFixed(0)}px wide`);
   // symmetric and centred
-  for (const s of ['.brand>span', '#ticket', '#controls', '#panel', '.tn', '.play'])
+  for (const s of ['#ticket', '#controls', '#panel', '.tn', '.play'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
   // All tickets sits in the header beside Menu, level with it
   ok(rect($('back')).top === rect($('menuBtn')).top && rect($('back')).left > rect($('menuBtn')).right, `${label}: All tickets is not beside Menu`);
-  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'back', 'muteBtn'])
-    ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
+  { const tt = W.document.querySelector('.brand>span').getBoundingClientRect(), tp = W.document.querySelector('.top').getBoundingClientRect(), off = (tt.left + tt.right) / 2 - (tp.left + tp.right) / 2;
+    ok(Math.abs(off) <= 1.5, `${label}: the title is ${off.toFixed(1)}px off the middle of the header`);
+    for (const b of W.document.querySelectorAll('.top button')) if (b.offsetParent) ok(!overlap(tt, b.getBoundingClientRect()), `${label}: the title runs into #${b.id}`); }
   // the foil canvas covers the play area exactly; every spot sits inside it and no two touch
   const play = rect(q('.play')), cv = rect($('foil'));
   ok(Math.abs(cv.width - play.width) < 1 && Math.abs(cv.height - play.height) < 1, `${label}: foil does not cover the play area`);
@@ -243,6 +244,18 @@ function checkHome(label) {
     for (const tb of tabs) { tb.click(); await sleep(40); scan(dlg, 'Menu ' + tb.textContent.trim()); }
     if (dlg) dlg.close(); await sleep(40);
     ok(!bad.length, 'lines ending in one word: ' + bad.join(' | '));
+    await open(412, 923);
+  });
+
+  await t('? in the header opens the Menu at the rules; where there is no Back there is no ? either, one button each side', async () => {
+    await open(412, 923);
+    ok($('rulesBtn').offsetParent !== null, '? is shown beside Sound');
+    $('rulesBtn').click(); await idle();
+    ok($('menu').open, 'the Menu opens');
+    eq(W.document.querySelector('.mtab[aria-selected="true"]').dataset.tab, 'rules', 'at the Rules page');
+    $('menu').close(); await idle();
+    await open(412, 923, fresh(), 'home');
+    ok($('back').offsetParent === null && $('rulesBtn').offsetParent === null, 'no Back and no ? here');
     await open(412, 923);
   });
 

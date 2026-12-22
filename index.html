@@ -25,8 +25,11 @@
     <button class="icon" id="menuBtn" aria-label="Menu: tickets, odds, look, rules and credit" title="Menu: tickets, odds, look, rules and credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
     <button class="icon" id="back" aria-label="All tickets" title="All tickets (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     </div>
-    <h1 class="brand" aria-label="Lucky Foil 5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.6 6 6.4.6-4.9 4.3 1.5 6.3L12 16.4l-5.6 3.3 1.5-6.3L3 9.1l6.4-.6z"/></svg><span>LUCKY FOIL</span><b>5</b></h1>
-    <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
+    <h1 class="brand" aria-label="Lucky Foil 5"><span>LUCKY FOIL</span></h1>
+    <div class="tright">
+      <button class="icon" id="rulesBtn" aria-label="Rules" title="Rules (?)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.4" r=".5" fill="currentColor"/></svg></button>
+      <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
+    </div>
   </header>
 
   <section id="home" aria-label="Choose a ticket"><div id="grid"></div></section>
@@ -75,7 +78,7 @@
       <table class="res" id="resTable"></table>
       <button class="side" id="statsReset">Clear my results</button>
       <h3>Keys</h3>
-      <p><kbd>Space</kbd> or <kbd>Enter</kbd> buy &middot; <kbd>R</kbd> reveal all &middot; <kbd>1</kbd>&ndash;<kbd>5</kbd> pick a ticket &middot; <kbd>M</kbd> sound</p>
+      <p><kbd>Space</kbd> or <kbd>Enter</kbd> buy &middot; <kbd>R</kbd> reveal all &middot; <span class="nw"><kbd>1</kbd>&ndash;<kbd>6</kbd> pick a ticket</span> &middot; <kbd>M</kbd> sound</p>
     </section>
     <section class="mpanel" id="tab-tickets" role="tabpanel" aria-labelledby="mt-tickets" hidden>
       <h3>Pick a ticket</h3>
@@ -123,7 +126,7 @@
       <h3>Free play</h3>
       <p>Credits are free, have no cash value and can't be bought or paid out. Nothing here is a real lottery. Your credit, your ticket in play and your results are kept on this device only; a reload carries on with the same ticket (spots already uncovered stay uncovered).</p>
       <p>Sounds by Kenney (kenney.nl), CC0. Scratch sound made in your browser.</p>
-      <p class="ver" id="ver"></p>
+      <p class="ver appname">Lucky Foil 5</p><p class="ver" id="ver"></p>
     </section>
   </div>
 </dialog>

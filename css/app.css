@@ -322,3 +322,16 @@ dialog::backdrop{background:#000a}
 @supports (text-box:trim-both cap alphabetic){#panel div{padding:12px 6px 12.7px}#panel small{text-box:trim-both cap alphabetic;margin-bottom:13px}#panel b{text-box:trim-both cap alphabetic;overflow-x:clip;overflow-y:visible}}
 /* in each cell the label sits at the top and the amount at the bottom: an amount shrunk to fit keeps the same baseline and the same gap below */
 @supports (text-box:trim-both cap alphabetic){#panel>div{display:flex;flex-direction:column;justify-content:space-between}}
+
+/* results: the ticket name on one line, how many you bought under it */
+.res td:first-child b{display:block;font-weight:600;white-space:nowrap}.res td:first-child small{display:block;font-size:11px;color:var(--dim);white-space:nowrap}.res th{white-space:nowrap}
+.nw{white-space:nowrap}
+/* the right side is as wide as Menu + Back on the left, so the title sits in the middle of the screen */
+.top{grid-template-columns:1fr auto 1fr}.top>:last-child{justify-self:end}
+.appname{font-weight:600;opacity:.85}.ver.appname+.ver{margin-top:2px}
+/* the title alone, as big as the room between the header buttons allows (at least 14px of space on each side), up to 24px */
+.top{container-type:inline-size}.brand{font-size:clamp(14px,calc((100cqw - 224px) / 6.77),24px)}
+/* the right side mirrors the left: Rules and Sound against Menu and Back; where there is no Back there is no Rules either, one button each side */
+.top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
+/* the tickets screen has one button each side, so the title can be bigger there */
+#app.home .brand{font-size:clamp(14px,calc((100cqw - 116px) / 6.77),24px)}

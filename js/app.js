@@ -615,10 +615,10 @@ function renderMenu(confirming = false) {
   let n = 0, sp = 0, won = 0;
   const rows = E.ORDER.map(id => {
     const x = S.stats[id]; n += x.n; sp += x.spent; won += x.won;
-    return `<tr><td>${E.T[id].name}</td><td>${x.n}</td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pct(x.won / x.spent) : '\u2014'}</td></tr>`;
+    return `<tr><td><b>${E.T[id].name}</b><small>${x.n} bought</small></td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pct(x.won / x.spent) : '\u2014'}</td></tr>`;
   });
-  $('resTable').innerHTML = '<tr><th>Ticket</th><th>Bought</th><th>Spent</th><th>Won</th><th>Your return</th></tr>' + rows.join('')
-    + `<tr class="tot"><td>All</td><td>${n}</td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pct(won / sp) : '\u2014'}</td></tr>`;
+  $('resTable').innerHTML = '<tr><th>Ticket</th><th>Spent</th><th>Won</th><th>Return</th></tr>' + rows.join('')
+    + `<tr class="tot"><td><b>All</b><small>${n} bought</small></td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pct(won / sp) : '\u2014'}</td></tr>`;
   // tickets and odds
   document.querySelectorAll('.tko').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tk === S.theme)); b.disabled = live && b.dataset.tk !== S.tk.theme; });
   $('tkNote').textContent = live ? `Finish the ${E.T[S.tk.theme].name} ticket in play first to switch tickets.` : `${t.name}: ${t.short.toLowerCase()}. ${t.rule}`;
@@ -692,6 +692,8 @@ document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', 
 const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
 $('menuBtn').onclick = () => { renderMenu(); showTab('play'); $('menu').showModal(); };
+// ? opens the Menu straight at the rules
+$('rulesBtn').onclick = () => { renderMenu(); showTab('rules'); $('menu').showModal(); };
 $('menuClose').onclick = () => $('menu').close();
 $('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu').close(); });
 $('credReset').onclick = () => { if (!inPlay()) { renderMenu(true); $('credYes').focus(); } };
