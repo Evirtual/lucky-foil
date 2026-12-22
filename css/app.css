@@ -335,3 +335,5 @@ dialog::backdrop{background:#000a}
 .top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
 /* the tickets screen has one button each side, so the title can be bigger there */
 #app.home .brand{font-size:clamp(14px,calc((100cqw - 116px) / 6.77),24px)}
+/* keyboard hints only where there is a keyboard: on a touch screen the letters under the buttons and the menu's Keys list mean nothing */
+@media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
