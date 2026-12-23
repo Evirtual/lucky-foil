@@ -563,6 +563,8 @@ function checkHome(label) {
     ok(els.length > 20, 'checked ' + els.length + ' pieces of text');
     const sel = els.filter(e => W.getComputedStyle(e).userSelect !== 'none');
     eq(sel.map(e => e.id || e.className || e.tagName).slice(0, 5).join(', '), '', 'text that could be selected');
+    // what a real select-all gets: Chrome gives a modal dialog its own user-select, so this proves the open Menu too
+    { const g = W.getSelection(); g.selectAllChildren($('menu')); eq(g.toString(), '', 'selecting all of the open Menu gets nothing'); g.selectAllChildren(W.document.body); eq(g.toString(), '', 'selecting all of the page gets nothing'); g.removeAllRanges(); }
     { const e = new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }); q('#menu .sheet').dispatchEvent(e); ok(e.defaultPrevented, 'no copy menu on a long press or right click'); }
     { const e = new W.Event('gesturestart', { bubbles: true, cancelable: true }); W.document.dispatchEvent(e); ok(e.defaultPrevented, 'the iPhone pinch gesture is stopped'); }
     $('menuClose').click();
