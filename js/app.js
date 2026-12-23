@@ -183,7 +183,7 @@ function fitSpots() {
       // in a spot laid out in a row (a card beside its prize) the amount has only what the others leave
       const z = v.parentElement, zs = getComputedStyle(z), row = zs.flexDirection === 'row';
       const others = row ? [...z.children].filter(c => c !== v).reduce((w, c) => w + c.offsetWidth + (parseFloat(zs.columnGap) || 0), 0) : 0;
-      const room = (z.clientWidth - others) * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
+      const pad = parseFloat(zs.paddingLeft) + parseFloat(zs.paddingRight), room = (z.clientWidth - pad - others) * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
       px = Math.min(px, v.scrollWidth > room ? Math.max(6, Math.floor(base * room / v.scrollWidth * 2) / 2) : base);
     }
     if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = px + 'px'; });
