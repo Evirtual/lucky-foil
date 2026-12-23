@@ -133,7 +133,9 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .lab{grid-column:1/-1;align-self:stretch;padding:calc(var(--tw)*.014) 0 calc(var(--tw)*.01);text-align:center;font:600 calc(var(--tw)*.026)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;
   color:color-mix(in srgb,var(--c2) 45%,#a8998a);background:none}
 /* a spot: printed on paper, under the foil */
-.z{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--tw)*.006);overflow:hidden;
+/* a spot never clips what is printed in it, and has room inside for its picture to swing, bounce and glow:
+   the foil opens only the spot itself, so nothing may move past its edge while the ticket is in play */
+.z{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--tw)*.006);overflow:visible;padding:calc(var(--tw)*.014);
   border-radius:0;background:none;color:#2a1d10;transition:background .25s}
 .z.row,.z.mult{background:none}
 .z .v{display:block;max-width:none;font:800 calc(var(--tw)*.035)/1 Rubik;letter-spacing:-.01em;white-space:nowrap}
@@ -147,6 +149,9 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .z.hit .v,.z.hit .big{color:#8f5200;text-shadow:0 0 calc(var(--tw)*.01) #fff,0 0 calc(var(--tw)*.022) #ffd24a}
 .z.hit .e,.z.hit .cd,.z.hit .c,.z.hit .pearl{filter:drop-shadow(0 0 calc(var(--tw)*.014) #ffb800)}
 .z.hit.pulse>*{animation:hitp .6s cubic-bezier(.3,1.6,.5,1) 3!important}
+/* a card is big for its spot: it bounces less */
+.z.hit.pulse>.cd{animation-name:hitc!important}
+@keyframes hitc{45%{transform:scale(1.06) rotate(-2deg)}75%{transform:scale(.98)}}
 /* pictures come alive when their spot is uncovered: an entrance, then a gentle idle motion */
 .z .e,.z .cd,.z .big,.z .c{display:inline-block;transform-origin:50% 60%}
 .z .pearl{display:inline-flex;transform-origin:50% 60%}
@@ -172,11 +177,11 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @keyframes sway{50%{transform:translateX(9%) rotate(4deg)}}
 @keyframes scuttle{25%{transform:translateX(-9%)}75%{transform:translateX(9%)}}
 @keyframes swing{25%{transform:rotate(9deg)}75%{transform:rotate(-9deg)}}
-@keyframes twinkle{50%{transform:scale(1.14) rotate(8deg);filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0)}}
+@keyframes twinkle{50%{transform:scale(1.08) rotate(8deg);filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0)}}
 @keyframes glow{50%{filter:drop-shadow(0 0 5px #ffe39a) brightness(1.15)}}
 @keyframes wiggle{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 @keyframes glint{50%{filter:brightness(1.2) drop-shadow(0 0 5px #fff)}}
-@keyframes hitp{45%{transform:scale(1.25) rotate(-4deg)}75%{transform:scale(.95)}}
+@keyframes hitp{45%{transform:scale(1.12) rotate(-4deg)}75%{transform:scale(.96)}}
 .z.miss{filter:saturate(.6) brightness(.93)}
 /* pearls are drawn: a lit sphere, or two for twin pearls */
 .pearl{display:flex;gap:calc(var(--tw)*.006)}
@@ -316,8 +321,8 @@ dialog::backdrop{background:#000a}
    shared equally between the rows, the labels and the top and bottom edges, so every gap on a ticket is the same */
 #ticket .play{grid-template-rows:none;grid-auto-rows:auto;align-content:space-evenly}
 #ticket .lab{padding:0}
-#ticket .z .cd{height:min(calc(var(--tw)*.135),calc(var(--th)*.085))}
-#ticket .z.dealer .cd{height:min(calc(var(--tw)*.19),calc(var(--th)*.12))}
+#ticket .z .cd{height:min(calc(var(--tw)*.13),calc(var(--th)*.078))}
+#ticket .z.dealer .cd{height:min(calc(var(--tw)*.18),calc(var(--th)*.108))}
 /* label and amount: each line trimmed to its letters (top of the capitals to the baseline), so the three gaps, edge to label, label to amount and amount to edge, are the same size as seen */
 @supports (text-box:trim-both cap alphabetic){#panel div{padding:12px 6px 12.7px}#panel small{text-box:trim-both cap alphabetic;margin-bottom:13px}#panel b{text-box:trim-both cap alphabetic;overflow-x:clip;overflow-y:visible}}
 /* in each cell the label sits at the top and the amount at the bottom: an amount shrunk to fit keeps the same baseline and the same gap below */
