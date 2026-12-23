@@ -410,7 +410,9 @@ function checkHome(label) {
     eq(txt('celTitle'), 'Big win!', 'title'); eq(txt('celLine'), 'Cherry Trio \u00b7 20\u00d7 the ticket', 'line'); eq(txt('celAmt'), '+20.00', 'amount');
     eq(txt('celSub'), 'added to your creditticket 1.00', 'where it went, and what the ticket cost');
     { const r = cel.getBoundingClientRect(); ok(Math.abs(r.width - W.innerWidth) < 1 && Math.abs(r.height - W.innerHeight) < 1, 'it covers the whole screen'); }
-    cel.click(); ok(cel.hidden, 'a tap closes it');
+    const bar = () => W.document.querySelector('meta[name=theme-color]').content;
+    eq(bar(), '#030205', 'the status bar takes the celebration\'s top colour');
+    cel.click(); ok(cel.hidden, 'a tap closes it'); eq(bar(), '#33265a', 'and goes back to the page\'s colour on close');
     await buyWith(6); for (let i = 0; i < 9; i++) await scratch(i);
     eq(txt('celTitle'), 'Epic win!', '100\u00d7: epic'); eq(txt('celAmt'), '+100.00', 'amount');
     { const t = $('celTitle'); ok(t.scrollWidth <= t.clientWidth + .5, 'the title fits on one line'); }

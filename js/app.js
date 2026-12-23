@@ -737,6 +737,10 @@ cel.id = 'cel'; cel.hidden = true;
 cel.setAttribute('role', 'dialog'); cel.setAttribute('aria-modal', 'true'); cel.setAttribute('aria-labelledby', 'celTitle'); cel.setAttribute('aria-describedby', 'celLine celAmt celSub');
 cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><div class="art" aria-hidden="true"></div><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
 document.body.append(cel);
+// the phone's status bar takes the colour at the very top of the screen: the page's, or, while a big win covers it,
+// the celebration's top edge (95% black over the page), so the two read as one
+const THEME_COLOR = document.querySelector('meta[name=theme-color]')?.content || '#33265a', CEL_TOP = '#030205';
+const statusBar = c => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
 function celebrate(o) {
   const q = s => cel.querySelector(s), amt = q('#celAmt');
   cel.style.setProperty('--rc', o.rc);
@@ -747,7 +751,7 @@ function celebrate(o) {
   q('#celSub').replaceChildren(...(o.sub || []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
   const final = o.amount != null ? '+' + fmt(o.amount) : o.text || '';
   cel.dataset.quiet = o.quiet ? '1' : '';
-  cel.hidden = false; cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
+  cel.hidden = false; statusBar(CEL_TOP); cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
   // the title and the amount keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
   celFit(q('#celTitle')); amt.textContent = final; celFit(amt);
   celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
@@ -786,7 +790,7 @@ function celebrate(o) {
     const tap = () => {
       if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
       if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
-      alive = false; cel.hidden = true; cel.onclick = null; removeEventListener('keydown', key, true); done();
+      alive = false; cel.hidden = true; statusBar(THEME_COLOR); cel.onclick = null; removeEventListener('keydown', key, true); done();
     };
     const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
     cel.onclick = tap; addEventListener('keydown', key, true);
