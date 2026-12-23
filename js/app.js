@@ -694,6 +694,9 @@ document.querySelectorAll('.foilopt').forEach(b => b.addEventListener('click', (
   renderMenu();
 }));
 document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', () => { S.brush = b.dataset.brush; save(); renderMenu(); }));
+// iPhone Safari ignores user-scalable=no: its own pinch gestures are stopped here; and no copy menu on a long press or right click
+['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+document.addEventListener('contextmenu', e => e.preventDefault());
 const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
 $('menuBtn').onclick = () => { renderMenu(); showTab('play'); $('menu').showModal(); };
