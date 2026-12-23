@@ -606,7 +606,7 @@ function coins(n) {
 }
 function renderMute() {
   $('muteBtn').innerHTML = S.mute
-    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="x" stroke-width="2.8" d="M15.5 8.5l6.5 7M22 8.5l-6.5 7"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18.3 6.5a7.5 7.5 0 010 11"/></svg>';
   $('muteBtn').setAttribute('aria-label', S.mute ? 'Sound off' : 'Sound on');
   $('muteBtn').title = (S.mute ? 'Sound off' : 'Sound on') + ' (M)';

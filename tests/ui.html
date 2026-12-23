@@ -558,7 +558,8 @@ function checkHome(label) {
     await key('1'); eq(S().theme, 'pearl', 'no switching mid-ticket');
     ok(/Scratch or reveal this ticket first/.test(txt('msg')) && q('#msg span').scrollWidth <= q('#msg span').clientWidth + 1, txt('msg'));
     await key('r'); ok(S().tk.paid, 'R revealed all');
-    await key('m'); eq(S().mute, false, 'M toggles sound'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'label');
+    { const x = W.document.querySelector('#muteBtn svg .x'); ok(x && parseFloat(x.getAttribute('stroke-width')) >= 2.6 && x.getBBox().width >= 6 && x.getBBox().height >= 6, 'sound off shows a bold X beside the speaker'); }
+    await key('m'); eq(S().mute, false, 'M toggles sound'); ok(!W.document.querySelector('#muteBtn svg .x'), 'sound on shows no X'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'label');
   });
 
   await t('credit reset in More asks first, and is blocked while a ticket is in play', async () => {
