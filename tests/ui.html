@@ -403,6 +403,7 @@ function checkHome(label) {
   await t('Menu: tabs Play, Tickets, Look, Rules, More; arrow keys; exact odds; version line at the bottom of More', async () => {
     $('menuBtn').click(); await sleep(30);
     eq(qa('.mtab').map(b => b.textContent).join(), 'Play,Tickets,Look,Rules,More', 'tabs');
+    for (const b of qa('.mtab')) ok(rect(b).height >= 40, `the ${b.textContent} tab is only ${rect(b).height.toFixed(0)}px tall: too small to tap`);
     const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
     eq(shown(), 'tab-play', 'opens on Play');
     ok(/^Now playing: Cherry Trio \u00b7 1\.00 a ticket \u00b7 win up to 5,000\.00$/.test(txt('nowPlaying')), txt('nowPlaying'));
@@ -626,6 +627,43 @@ function checkHome(label) {
     eq(credit(), 1500, 'price returned');
     eq(S().tk, null, 'no ticket');
     ok(/could not be read: its price 5\.00 was returned/.test(txt('msg')), txt('msg'));
+  });
+
+  await t('a damaged ticket\'s refund is saved at once and leaves your results: reloading does not give it again', async () => {
+    const tk = { theme: 'vault', seed: 1, price: 2000, prize: 0, tier: -1, zones: 3, open: [], paid: false };
+    await open(412, 915, fresh({ credit: 1000, tk, theme: 'vault', stats: { vault: { n: 3, spent: 6000, won: 500, best: 500 } } }), 'home');
+    eq(credit(), 3000, 'price returned');
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    eq(saved.credit, 3000, 'the credit shown is the credit saved'); eq(saved.tk, null, 'the damaged ticket is gone from the save');
+    eq(S().stats.vault.n, 2, 'the refunded ticket no longer counts as bought'); eq(S().stats.vault.spent, 4000, 'nor as spent');
+    await open(412, 915, null, 'home');
+    eq(credit(), 3000, 'no second refund on reload');
+  });
+
+  await t('a fully uncovered big win not yet paid when the page closed: the game starts, pays it once and celebrates', async () => {
+    const tk = E().buy('trio', 7, { tier: 4, way: 0 }); tk.open = tk.open.map(() => true);   // 20.00 on a 1.00 ticket
+    await open(412, 915, fresh({ credit: 499900, tk }), 'home');
+    eq(credit(), 501900, 'paid on load'); eq(S().tk.paid, true, 'marked paid');
+    ok(!$('cel').hidden && txt('celTitle') === 'Big win!', 'the big win is celebrated');
+    eq(txt('vCredit'), '5,019.00', 'the screen shows the new credit');
+    ok(/^Big win! This ticket pays 20\.00/.test(txt('msg')), 'says what it paid: ' + txt('msg'));
+    eq(JSON.parse(localStorage.getItem(KEY)).credit, 501900, 'saved');
+    await open(412, 915, null, 'home');
+    eq(credit(), 501900, 'not paid again'); ok($('cel').hidden, 'no second celebration');
+  });
+
+  await t('Reveal all keeps each spot as it uncovers: a reload part-way keeps what it showed', async () => {
+    await open(412, 915, fresh());
+    await buyWith(-1);
+    W.__lf.fast = false; $('reveal').click();
+    const t0 = Date.now();
+    while (!S().tk.open.some(Boolean) && Date.now() - t0 < 3000) await sleep(10);
+    await sleep(30);
+    const n = JSON.parse(localStorage.getItem(KEY)).tk.open.filter(Boolean).length;
+    ok(n > 0 && n < 9, `part-way, ${n} spots are saved`);
+    await open(412, 915, null);
+    ok(S().tk.open.filter(Boolean).length >= n && !S().tk.paid, 'after the reload those spots stay uncovered and the ticket is still in play');
+    await click('reveal'); eq(S().tk.paid, true, 'and it finishes');
   });
 
   await t('a game, not a page: no zoom, and nothing selects or opens a copy menu, anywhere on the screen or in the Menu', async () => {

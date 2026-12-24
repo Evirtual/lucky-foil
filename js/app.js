@@ -23,7 +23,7 @@ let S = { v: 1, credit: START, theme: 'trio', tk: null, foil: 'silver', brush: '
 let busy = false, fast = false, force = null, saveFailed = false, note = '', noteTone = '';
 const okCents = x => Number.isInteger(x) && x >= 0 && x < 1e13;
 function load() {
-  let s = null, raw = null;
+  let s = null, raw = null, repaired = false;
   try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
   if (s && typeof s === 'object') {
     if (okCents(s.credit)) S.credit = s.credit;
@@ -41,11 +41,16 @@ function load() {
       else if (!s.tk.paid && E.T[s.tk.theme]) {
         // never lose a stake to a damaged save: the price goes back
         S.credit += E.T[s.tk.theme].price;
+        const st = S.stats[s.tk.theme];                  // and the ticket no longer counts in your results
+        if (st && st.n > 0 && st.spent >= E.T[s.tk.theme].price) { st.n--; st.spent -= E.T[s.tk.theme].price; }
+        repaired = true;
         note = `The saved ticket could not be read: its price ${fmt(E.T[s.tk.theme].price)} was returned`;
       }
     }
   } else if (raw) note = 'The saved game could not be read: a fresh start with 5,000.00 credit';
   for (const id of E.ORDER) if (!S.stats[id]) S.stats[id] = blank();
+  // the price given back is kept at once: what the screen shows is what is saved
+  if (repaired) save();
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch { saveFailed = true; }
@@ -419,7 +424,8 @@ async function revealAll() {
     // spot by spot in reading order, about a second for the whole ticket
     const per = Math.max(70, Math.min(170, 1000 / left.length)), coin = $('coin');
     if (coin) coin.classList.add('on');
-    for (const i of left) { await autoScratch(rects[i], per); openZone(i); play('tick', 0.18); }
+    // each spot is kept as it uncovers, so a reload part-way keeps what Reveal all already showed
+    for (const i of left) { await autoScratch(rects[i], per); openZone(i); save(); play('tick', 0.18); }
     if (coin) coin.classList.remove('on');
     scratchQuiet();
   }
@@ -774,17 +780,6 @@ addEventListener('keydown', e => {
 const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); });
 ro.observe($('stage')); ro.observe($('grid'));
 
-document.documentElement.dataset.foil = S.foil;
-$('app').classList.toggle('home', !inPlay());
-buildTicket(false);
-// a ticket that was fully uncovered but not yet paid when the page closed is paid now
-if (S.tk && !S.tk.paid && S.tk.open.every(Boolean)) finish();
-else if (inPlay() && S.tk.open.some(Boolean) && !note) note = 'Ticket restored after reload: spots already uncovered stay uncovered';
-render();
-renderMute();
-if (isHome()) deal();
-document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
-
 // ---------- celebration: a full-screen moment for something big, in the style of the slot's big wins ----------
 // celebrate({ title, line, amount, text, sub, art, rc, grad, shadow, coins, sound, quiet }) shows it; a tap closes it once the amount has landed.
 // amount (a number) counts up as +x.xx with the clink of chips; or text is shown as it is. Static with reduced motion.
@@ -875,6 +870,21 @@ function celFit(t, min = 16) {
   while (t.scrollWidth > t.clientWidth + .5 && fs > min && k++ < 80) { fs -= .5; t.style.fontSize = fs + 'px'; }
 }
 const CEL_FAST = () => fast, CEL_TICK = () => play('chip', .35);
+
+// ---------- go ----------
+// after the celebration is set up: a big win paid on load (below) shows it
+document.documentElement.dataset.foil = S.foil;
+$('app').classList.toggle('home', !inPlay());
+buildTicket(false);
+// a ticket that was fully uncovered but not yet paid when the page closed is paid now
+if (S.tk && !S.tk.paid && S.tk.open.every(Boolean)) finish();   // it renders, saying what the ticket paid
+else {
+  if (inPlay() && S.tk.open.some(Boolean) && !note) note = 'Ticket restored after reload: spots already uncovered stay uncovered';
+  render();
+}
+renderMute();
+if (isHome()) deal();
+document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
 if (TEST) window.__lf = {
   celebrate,
   get S() { return S; }, get busy() { return busy; }, E, save,
