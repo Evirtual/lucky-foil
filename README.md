@@ -42,6 +42,7 @@ partly scratched is covered again).
 
 - `index.html` (page), `css/app.css`, `js/engine.js` (prize tables, the draw, printing and reading a face; no DOM),
   `js/app.js` (screen, scratch canvas, sound, Menu).
+- `app/`: an Android app made from these same files, for local test builds only (see `app/README.md`)
 - `sw.js`, `precache.json`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
 - `sounds/`: Kenney CC0 clips with their licence files. The scratch sound is filtered noise made in the browser.
 - `tools/icons.html` draws the icons (`?save` with `npm run serve` running writes them).

@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.evirtual.luckyfoil5",
+  "appName": "Lucky Foil 5",
+  "webDir": "www",
+  "backgroundColor": "#33265a",
+  "plugins": { "SystemBars": { "insetsHandling": "disable", "style": "DARK" } }
+}
