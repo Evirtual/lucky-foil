@@ -145,7 +145,7 @@ function buildTicket(anim) {
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
     <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
     <p class="tr">${t.rule}</p>
-    <div class="play${tk && !tk.paid ? ' live wait' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas></div>
+    <div class="play${tk && !tk.paid ? ' live wait' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas><canvas id="flk" aria-hidden="true"></canvas></div>
     <div class="tear" aria-hidden="true"></div>
     <div class="stub">${barcode(tk ? tk.seed : 0)}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
   // spots of one kind keep the same lines: one with no amount (a key among prizes) holds an empty line,
@@ -273,19 +273,54 @@ function clearSpot(q, alpha = 1) {
 let down = null, checkT = 0;
 const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
 function pt(e) { const r = cv.getBoundingClientRect(), kx = cv.width / (r.width || 1), ky = cv.height / (r.height || 1); return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky, t: e.timeStamp || performance.now() }; }
-let flakeT = 0;
-// little bits of foil come off where the coin goes
+let flakeT = 0, flk = [], flkRun = false;
+// little bits of foil come off where the coin goes: 5 x 4 px chips of the foil's colours with a soft shadow, that fall,
+// spin and fade in 0.55 s (ease-in). They are drawn on their own canvas over the foil: as elements, three new ones
+// every 35 ms made Chrome restyle the page and re-time every running chip each frame: about a third of the main
+// thread's time while scratching, measured with the CPU slowed to a mid phone's.
+const easeIn = (() => { const bx = t => 3 * .42 * t * (1 - t) ** 2 + 3 * t * t * (1 - t) + t ** 3, by = t => 3 * t * t * (1 - t) + t ** 3;   // cubic-bezier(.42,0,1,1)
+  return x => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (bx(m) < x) lo = m; else hi = m; } return by((lo + hi) / 2); }; })();
 function flakes(x, y) {
   if (fast || RM.matches) return;
   const now = performance.now(); if (now - flakeT < 35) return; flakeT = now;
-  const play = $('play'); if (!play) return;
-  const k = dpr(), ox = cv.offsetLeft, oy = cv.offsetTop;
-  for (let i = 0; i < 3; i++) {
-    const f = document.createElement('i'); f.className = 'flake';
-    f.style.left = (ox + x / k) + 'px'; f.style.top = (oy + y / k) + 'px';
-    f.style.setProperty('--dx', (Math.random() * 40 - 20).toFixed(1) + 'px'); f.style.setProperty('--dy', (14 + Math.random() * 26).toFixed(1) + 'px'); f.style.setProperty('--r', (Math.random() * 540 - 270 | 0) + 'deg');
-    f.addEventListener('animationend', () => f.remove()); play.append(f);
+  const c = $('flk'); if (!c) return;
+  const k = dpr(), ox = cv.offsetLeft, oy = cv.offsetTop, cs = getComputedStyle(document.documentElement);
+  const f1 = cs.getPropertyValue('--fo1').trim(), f2 = cs.getPropertyValue('--fo2').trim();
+  for (let i = 0; i < 3; i++) flk.push({ c, t0: now, x: ox + x / k, y: oy + y / k, f1, f2,
+    dx: +(Math.random() * 40 - 20).toFixed(1), dy: +(14 + Math.random() * 26).toFixed(1), r: (Math.random() * 540 - 270 | 0) * Math.PI / 180 });
+  if (!flkRun) { flkRun = true; requestAnimationFrame(drawFlakes); }
+}
+// one chip, drawn once per foil and screen: a canvas blur for every chip on every frame kept the graphics chip busy
+const chips = new Map();
+function chip(f1, f2, K) {
+  const key = f1 + f2 + K; let o = chips.get(key);
+  if (!o) {
+    o = document.createElement('canvas'); o.width = Math.ceil(11 * K); o.height = Math.ceil(10 * K);
+    const g = o.getContext('2d'); g.scale(o.width / 11, o.height / 10); g.translate(5.5, 5);
+    // as the element: 5 x 4 px, round corners of 1px, the foil's two colours at 135deg, box-shadow 0 1px 1px #0005
+    g.shadowColor = '#0005'; g.shadowBlur = K; g.shadowOffsetY = K;
+    const gr = g.createLinearGradient(-2.25, -2.25, 2.25, 2.25); gr.addColorStop(0, f1); gr.addColorStop(1, f2);
+    g.fillStyle = gr; g.beginPath(); g.roundRect(-2.5, -2, 5, 4, 1); g.fill();
+    chips.set(key, o);
   }
+  return o;
+}
+function drawFlakes(now) {
+  const c = $('flk'), K = window.devicePixelRatio || 1;   // full screen sharpness, as the chips had as elements
+  flk = flk.filter(f => f.c === c && now - f.t0 < 550);
+  if (c) {
+    const w = Math.round(c.clientWidth * K), h = Math.round(c.clientHeight * K);
+    const g = c.getContext('2d');
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else g.clearRect(0, 0, w, h);
+    for (const f of flk) {
+      const e = easeIn(Math.max(0, now - f.t0) / 550), a = f.r * e, cx0 = f.x + 2.5 + f.dx * e, cy0 = f.y + 2 + f.dy * e;
+      // as the element did: placed by its top-left corner, turned about its centre, its shadow 1px under it as it turns
+      g.setTransform(K, 0, 0, K, cx0 * K, cy0 * K); g.rotate(a);
+      g.globalAlpha = 1 - e; g.drawImage(chip(f.f1, f.f2, K), -5.5, -5, 11, 10);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  }
+  if (flk.length) requestAnimationFrame(drawFlakes); else flkRun = false;
 }
 function rub(a, b) {
   const w = brushW();
@@ -519,11 +554,14 @@ function dealFrom(a, rot = -6) {
   el.classList.remove('print');
   const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2), k = a.width / b.width;
   el.getAnimations().forEach(x => x.cancel());
-  el.animate([
+  const kf = [
     { transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)}) rotate(${rot}deg)`, opacity: 0.6 },
     { transform: `translate(${dx * 0.15}px,${dy * 0.15}px) scale(1.03)`, opacity: 1, offset: 0.7 },
     { transform: 'none', opacity: 1 }
-  ], { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' });
+  ], how = { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' };
+  el.animate(kf, how);
+  // the card behind the ticket that casts its shadow (#stage::after) moves with it
+  $('stage').animate(kf, { ...how, pseudoElement: '::after' });
   play('tick', 0.3);
 }
 function doReset() {
@@ -850,6 +888,8 @@ if (TEST) window.__lf = {
   zones() { const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height; return rects.map(q => ({ x: r.left + q.x * kx, y: r.top + q.y * ky, w: q.w * kx, h: q.h * ky })); },
   // foil left at a point on the page (alpha 0-255), anywhere on the sheet
   alphaAt(x, y) { const r = cv.getBoundingClientRect(); return cx.getImageData(Math.round((x - r.left) * cv.width / r.width), Math.round((y - r.top) * cv.height / r.height), 1, 1).data[3]; },
+  // the foil chips falling right now (drawn on a canvas, so a test cannot count elements)
+  get flakes() { return flk.length; },
   foilAt(i) { const q = rects[i]; const d = cx.getImageData(Math.round(q.x + q.w / 2), Math.round(q.y + q.h / 2), 1, 1).data; return d[3]; },
 };
 try { if ('serviceWorker' in navigator && !TEST && !window.Capacitor &&   // the Android app has every file inside already

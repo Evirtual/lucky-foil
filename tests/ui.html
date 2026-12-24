@@ -329,7 +329,7 @@ function checkHome(label) {
     W.__scratched = 0;
     const t0 = performance.now(); $('reveal').click(); await sleep(250);
     ok($('coin').classList.contains('on'), 'the coin shows while it scratches');
-    ok(W.document.querySelectorAll('.flake').length > 0, 'flakes come off the foil');
+    ok(W.__lf.flakes > 0, 'flakes come off the foil');   // drawn on a canvas (#flk): the hook counts the falling ones
     while (W.__lf.busy && performance.now() - t0 < 4000) await sleep(20);
     const ms = performance.now() - t0;
     ok(ms < 1600, `Reveal all took ${ms | 0}ms`);

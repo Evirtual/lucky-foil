@@ -63,8 +63,11 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;
   background:linear-gradient(135deg,var(--fo1),var(--fo2) 30%,var(--fo3) 50%,var(--fo2) 75%,var(--fo4));box-shadow:0 0 0 1.5px #ffe39acc,inset 0 1px 0 #fff8}
 .cf b{font:400 min(9.5cqw,11cqh)/1 Bungee,sans-serif;color:#2b2f37;text-shadow:0 1px 0 #ffffff80}
-.cf::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffffffb0 50%,transparent 65%) no-repeat;background-size:250% 100%;
-  animation:sheen 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * .45s)}
+/* the light is a strip 2.5 times as wide as the foil, slid across with transform: the graphics chip moves it on its own.
+   (Sliding its background-position looked the same but made the whole page restyle every frame.) */
+.cf::after{content:"";position:absolute;left:0;top:0;bottom:0;width:250%;background:linear-gradient(105deg,transparent 35%,#ffffffb0 50%,transparent 65%);
+  animation:sheenC 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * .45s)}
+@keyframes sheenC{0%{transform:translateX(-78%)}45%,100%{transform:translateX(18%)}}
 .card.short{filter:saturate(.45) brightness(.7)}
 .card.short .cw b{color:#ffb0b0}
 #grid.enter .card{animation:cin .42s cubic-bezier(.2,.8,.3,1.2) backwards,cfloat 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * 55ms),calc(var(--i) * -.6s)}
@@ -73,7 +76,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.card,.cf::after,#grid.enter .card{animation:none}.cf::after{display:none}}
 
 /* the ticket: a fixed shape scaled to the space; every size inside follows --tw, its width */
-#stage{flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;filter:drop-shadow(0 10px 16px #000b) drop-shadow(0 2px 3px #0008);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stage{flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #ticket{position:relative;width:var(--tw);height:var(--th,calc(var(--tw) / .76));display:flex;flex-direction:column;align-items:stretch;--ty:88%;--nr:calc(var(--tw)*.04);
   padding:calc(var(--tw)*.055) calc(var(--tw)*.05) calc(var(--tw)*.035);gap:calc(var(--tw)*.028);border-radius:calc(var(--tw)*.035);
   color:var(--tk-ink,#fff);background:var(--paper),var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
@@ -88,16 +91,23 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .stub{flex:none;display:flex;flex-direction:column;align-items:center;gap:calc(var(--tw)*.01)}
 .bc{display:block;width:42%;height:calc(var(--tw)*.05);padding:calc(var(--tw)*.006) calc(var(--tw)*.02);background:#fffdf6;border-radius:calc(var(--tw)*.008);fill:#1a1a1a;box-sizing:content-box}
 #ticket.print{animation:print .5s cubic-bezier(.2,.8,.3,1.15)}
+/* the ticket's shadow is cast by a plain card of its shape behind it, not by a filter on the stage: a filter on the stage
+   blurred the whole ticket again every frame anything in it moved (a scratch, a picture swinging); this card never changes,
+   so its shadow is drawn once. It moves with the ticket when the ticket prints or grows out of its card (dealFrom). */
+#stage::after{content:"";grid-area:1/1;z-index:-1;width:var(--tw);height:var(--th,calc(var(--tw) / .76));border-radius:calc(var(--tw)*.035);pointer-events:none;
+  background:#000;filter:drop-shadow(0 10px 16px #000b) drop-shadow(0 2px 3px #0008)}
+#stage:has(>#ticket.print)::after{animation:print .5s cubic-bezier(.2,.8,.3,1.15)}
 /* before you buy, light runs over the foil */
 #stage::before{content:"";grid-area:1/1;width:var(--tw);height:var(--th);border-radius:50%;pointer-events:none;opacity:0;
   background:radial-gradient(closest-side,#ffe39acc,#f5c45155 55%,transparent)}
 #stage>#ticket{grid-area:1/1}
-#stage.halo::before{animation:halo .8s ease-out}
+#stage.halo::before{animation:halo .8s ease-out;filter:drop-shadow(0 10px 16px #000b) drop-shadow(0 2px 3px #0008)}
 @keyframes halo{from{opacity:.9;transform:scale(.5)}to{opacity:0;transform:scale(1.5)}}
-.play:not(.live)::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;
-  background:linear-gradient(105deg,transparent 38%,#ffffff70 48%,#ffffffa0 50%,#ffffff70 52%,transparent 62%) no-repeat;background-size:260% 100%;
-  animation:sheen 3.6s ease-in-out infinite}
-@keyframes sheen{0%{background-position:130% 0}45%,100%{background-position:-30% 0}}
+/* a strip 2.6 times as wide as the spots, slid with transform as on the home cards; the play area's round clip shapes it */
+.play:not(.live)::after{content:"";position:absolute;left:0;top:0;bottom:0;width:260%;z-index:3;pointer-events:none;
+  background:linear-gradient(105deg,transparent 38%,#ffffff70 48%,#ffffffa0 50%,#ffffff70 52%,transparent 62%);
+  animation:sheenP 3.6s ease-in-out infinite}
+@keyframes sheenP{0%{transform:translateX(-80%)}45%,100%{transform:translateX(18.4615%)}}
 @media (prefers-reduced-motion:reduce){.play:not(.live)::after{animation:none}.play:not(.live)::after{display:none}}
 @keyframes print{from{transform:translateY(16%) scale(.92) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
 .tn{margin:0;text-align:center;font:400 calc(var(--tw)*.085)/1 Bungee,sans-serif;letter-spacing:.02em;color:var(--tk-title,#fff);
@@ -130,9 +140,8 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   background:radial-gradient(circle at 35% 30%,#fff6cf,#f3c54a 40%,#b8841c 75%,#7a5410);box-shadow:inset 0 0 0 2px #fff3,inset 0 0 0 calc(var(--tw)*.012) #b8841c88,0 4px 10px #0007}
 #coin::after{content:'5';position:absolute;inset:0;display:grid;place-items:center;font:400 calc(var(--tw)*.055)/1 Bungee,sans-serif;color:#7a5410}
 #coin.on{opacity:1}
-.flake{position:absolute;z-index:3;width:5px;height:4px;border-radius:1px;pointer-events:none;background:linear-gradient(135deg,var(--fo1),var(--fo2));box-shadow:0 1px 1px #0005;
-  animation:flake .55s ease-in forwards}
-@keyframes flake{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+/* the flakes are drawn by the script on their own canvas, over the foil and the coin (see flakes() in js/app.js) */
+.play #flk{z-index:3;pointer-events:none;cursor:auto}
 .lab{grid-column:1/-1;align-self:stretch;padding:calc(var(--tw)*.014) 0 calc(var(--tw)*.01);text-align:center;font:600 calc(var(--tw)*.026)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;
   color:color-mix(in srgb,var(--c2) 45%,#a8998a);background:none}
 /* a spot: printed on paper, under the foil */
@@ -155,7 +164,9 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 /* a card is big for its spot: it bounces less */
 .z.hit.pulse>.cd{animation-name:hitc!important}
 @keyframes hitc{45%{transform:scale(1.06) rotate(-2deg)}75%{transform:scale(.98)}}
-/* pictures come alive when their spot is uncovered: an entrance, then a gentle idle motion */
+/* pictures come alive when their spot is uncovered: an entrance, then a gentle idle motion.
+   The entrance moves transform and the idle motion translate, rotate and scale: two animations of one property on
+   one element would both run on the main thread, a restyle every frame; apart, the graphics chip runs them. They never overlap in time. */
 .z .e,.z .cd,.z .big,.z .c{display:inline-block;transform-origin:50% 60%}
 .z .pearl{display:inline-flex;transform-origin:50% 60%}
 .z.open .big{animation:popin .45s cubic-bezier(.2,1.5,.4,1)}
@@ -176,13 +187,13 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @keyframes dropin{from{transform:translateY(-60%);opacity:0}}
 @keyframes swimin{from{transform:translateX(-70%);opacity:0}}
 @keyframes streak{from{transform:translate(90%,-90%) scale(.5);opacity:0}}
-@keyframes bob{50%{transform:translateY(-8%)}}
-@keyframes sway{50%{transform:translateX(9%) rotate(4deg)}}
-@keyframes scuttle{25%{transform:translateX(-9%)}75%{transform:translateX(9%)}}
-@keyframes swing{25%{transform:rotate(9deg)}75%{transform:rotate(-9deg)}}
-@keyframes twinkle{50%{transform:scale(1.08) rotate(8deg);filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0)}}
+@keyframes bob{50%{translate:0 -8%}}
+@keyframes sway{50%{translate:9% 0;rotate:4deg}}
+@keyframes scuttle{25%{translate:-9% 0}75%{translate:9% 0}}
+@keyframes swing{25%{rotate:9deg}75%{rotate:-9deg}}
+@keyframes twinkle{50%{scale:1.08;rotate:8deg;filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0)}}
 @keyframes glow{50%{filter:drop-shadow(0 0 5px #ffe39a) brightness(1.15)}}
-@keyframes wiggle{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes wiggle{25%{rotate:-7deg}75%{rotate:7deg}}
 @keyframes glint{50%{filter:brightness(1.2) drop-shadow(0 0 5px #fff)}}
 @keyframes hitp{45%{transform:scale(1.12) rotate(-4deg)}75%{transform:scale(.96)}}
 .z.miss{filter:saturate(.6) brightness(.93)}
