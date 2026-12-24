@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "io.github.evirtual.luckyfoil5"
+    namespace = "io.github.evirtual.luckyfoil"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.evirtual.luckyfoil5"
+        applicationId "io.github.evirtual.luckyfoil"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

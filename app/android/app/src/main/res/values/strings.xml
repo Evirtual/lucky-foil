@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Lucky Foil</string>
     <string name="title_activity_main">Lucky Foil</string>
-    <string name="package_name">io.github.evirtual.luckyfoil5</string>
-    <string name="custom_url_scheme">io.github.evirtual.luckyfoil5</string>
+    <string name="package_name">io.github.evirtual.luckyfoil</string>
+    <string name="custom_url_scheme">io.github.evirtual.luckyfoil</string>
 </resources>

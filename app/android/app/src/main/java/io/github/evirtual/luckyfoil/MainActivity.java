@@ -1,4 +1,4 @@
-package io.github.evirtual.luckyfoil5;
+package io.github.evirtual.luckyfoil;
 
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
