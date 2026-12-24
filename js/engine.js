@@ -1,4 +1,4 @@
-// Lucky Foil 5: scratch-ticket engine. Pure functions over plain, JSON-safe objects. No DOM, no clock, no Math.random.
+// Lucky Foil: scratch-ticket engine. Pure functions over plain, JSON-safe objects. No DOM, no clock, no Math.random.
 // Money is kept in whole cents (100 = 1.00).
 //
 // How a ticket is decided (the same way paper scratch tickets work): when you buy, a seeded draw picks one row of

@@ -1,4 +1,4 @@
-# Lucky Foil 5
+# Lucky Foil
 
 Free-play scratch tickets in one page: six tickets, each with its own rules, look, prize table and exact odds. The home screen shows all six; tap one to buy it and
 open it, ready to scratch, and All tickets (or Esc) takes you back once it is done. Scratch
