@@ -704,9 +704,14 @@ document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', 
 document.addEventListener('contextmenu', e => e.preventDefault());
 const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
-$('menuBtn').onclick = () => { renderMenu(); showTab('play'); $('menu').showModal(); };
+// while the Menu is open the status bar takes the colour of the page's top under the dark layer, and gets its own back after
+const MENU_TOP = (() => { const c = (document.querySelector('meta[name=theme-color]')?.content || '#33265a').slice(1); return '#' + [0, 2, 4].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join(''); })();
+// put back as soon as it closes, whichever way (button, tap outside, Esc): the open attribute goes, which an observer sees at once
+new MutationObserver(() => { if (!$('menu').open) statusBar(THEME_COLOR); }).observe($('menu'), { attributes: true, attributeFilter: ['open'] });
+const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); statusBar(MENU_TOP); };
+$('menuBtn').onclick = () => openMenu('play');
 // ? opens the Menu straight at the rules
-$('rulesBtn').onclick = () => { renderMenu(); showTab('rules'); $('menu').showModal(); };
+$('rulesBtn').onclick = () => openMenu('rules');
 $('menuClose').onclick = () => $('menu').close();
 $('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu').close(); });
 $('credReset').onclick = () => { if (!inPlay()) { renderMenu(true); $('credYes').focus(); } };
