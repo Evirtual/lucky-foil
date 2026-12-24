@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Lucky Foil 5 - link preview picture</title>
+<!-- 1200 x 630, shown when the link is shared. node tools/og.mjs writes og-image.jpg from it (needs Microsoft Edge).
+     The six tickets are the game's own home-screen cards: its stylesheet, and names, prices and top prizes from its engine. -->
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+html,body{width:1200px;height:630px;overflow:hidden}
+body{margin:0;text-align:center;
+  background:radial-gradient(70% 60% at 50% 18%,#5a3f96 0,#33265a 38%,transparent 75%),radial-gradient(90% 70% at 50% 100%,#1b1530,#0b0a14)}
+h1{margin:0;padding-top:58px;font:400 104px/1 Bungee,sans-serif;letter-spacing:.03em;color:var(--gold2);
+  text-shadow:0 6px 0 #7a5212,0 12px 22px #000a,0 0 60px #f5c45155}
+p{margin:22px 0 0;font:600 32px Rubik,sans-serif;color:var(--ink);text-shadow:0 2px 8px #000c}
+#row{display:flex;justify-content:center;align-items:flex-start;gap:18px;margin-top:54px}
+#row .card{width:170px;height:240px;flex:none;animation:none;cursor:default;padding:12px 10px 10px}   /* the home screen's 7% 6%, of the card's width */
+#row .card:nth-child(1){rotate:-7deg;margin-top:26px}#row .card:nth-child(2){rotate:-4deg;margin-top:8px}#row .card:nth-child(3){rotate:-1.5deg}
+#row .card:nth-child(4){rotate:1.5deg}#row .card:nth-child(5){rotate:4deg;margin-top:8px}#row .card:nth-child(6){rotate:7deg;margin-top:26px}
+#row .cf::after{animation:none;background-position:40% 0}
+</style></head>
+<body><h1>LUCKY FOIL 5</h1><p>Six free-play scratch tickets, exact odds, no real money</p><div id="row"></div>
+<script src="../js/engine.js"></script>
+<script>
+const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '<b class="suit">\u2660\uFE0E</b>', vault: '\u{1F510}' };
+document.getElementById('row').innerHTML = Engine.ORDER.map((id, i) => { const t = Engine.T[id];
+  return `<div class="card" data-t="${id}" style="--i:${i}"><span class="cn">${t.name.toUpperCase()}</span><span class="ci">${ICON[id]}</span><span class="cw">Win up to<b>${Engine.fmt(t.top)}</b></span><span class="cf"><b>${Engine.fmt(t.price)}</b></span></div>`; }).join('');
+// the names in one size, as on the home screen: the longest name sets it
+document.fonts.ready.then(() => { const ns = [...document.querySelectorAll('.cn')]; let k = 1;
+  for (const n of ns) k = Math.min(k, n.parentElement.clientWidth * 0.84 / n.scrollWidth);
+  ns.forEach(n => n.parentElement.style.setProperty('--k', k.toFixed(3))); document.body.dataset.ready = 1; });
+</script></body></html>
