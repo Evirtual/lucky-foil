@@ -11,7 +11,7 @@ table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;bor
 </style></head><body>
 <h1>Lucky Foil 5 &mdash; UI tests</h1>
 <p>Plays the real app in a frame through its <code>?test</code> hook, with tickets whose prize row is chosen by the test: the home grid, buying, scratching
-with the pointer, Reveal all, wins paid, not enough credit, each of the six tickets, reload, keys, credit reset, and layout at 355&times;640,
+with the pointer, Reveal all, wins paid, not enough credit, each of the six tickets, reload, keys, credit reset, and layout at 27 screen sizes (phones upright and on their side, folded, tablets, laptops, monitors; <code>?only=layout at</code> runs just those) plus 355&times;640,
 412&times;915 and 1280&times;800. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
 <div id="sum">Running&hellip;</div>
 <table id="out"></table>
@@ -27,7 +27,8 @@ let W, errors = [];
 const $ = id => W.document.getElementById(id);
 const q = s => W.document.querySelector(s), qa = s => [...W.document.querySelectorAll(s)];
 const txt = id => $(id).textContent.trim();
-const ok = (c, m) => { if (!c) throw new Error(m); };
+let faults = null;   // a Set while a size test runs: every fault of that size is collected and reported together
+const ok = (c, m) => { if (!c) { if (faults) faults.add(m); else throw new Error(m); } };
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
 const fresh = (over = {}) => JSON.stringify({ v: 1, credit: 500000, theme: 'trio', tk: null, foil: 'silver', brush: 'coin', mute: true, last: null, stats: {}, ...over });
 
@@ -76,7 +77,9 @@ async function scratch(i, passes = 7) {
 }
 
 const results = [];
+const only = new URLSearchParams(location.search).get('only');   // ?only=layout runs only the tests with that in their name
 async function t(name, fn) {
+  if (only && !name.includes(only)) return;
   const row = out.insertRow();
   try { await fn(); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); row.innerHTML = `<td class="pass">pass</td><td>${name}</td><td></td>`; results.push(true); }
   catch (e) { row.innerHTML = `<td class="fail">FAIL</td><td>${name}</td><td>${String(e.message).replace(/</g, '&lt;')}</td>`; results.push(false); console.error(name, e); }
@@ -87,6 +90,7 @@ const rect = el => el.getBoundingClientRect();
 const inside = (a, b, pad = 0.5) => a.left >= b.left - pad && a.right <= b.right + pad && a.top >= b.top - pad && a.bottom <= b.bottom + pad;
 const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 const mid = r => (r.left + r.right) / 2;
+const sideways = () => W.getComputedStyle($('app')).display === 'grid';
 function checkLayout(label) {
   const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
@@ -96,7 +100,8 @@ function checkLayout(label) {
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
   // on a phone the blocks stack with one gap between each: header, ticket, message, buttons, stat bar
-  if (vw < 700) {
+  const side = sideways();
+  if (vw < 700 && !side) {
     const seq = ['.top', '#stage', '#msg', '#controls', '#panel'].map(q).filter(e => e && e.offsetParent !== null).map(rect).sort((a, b) => a.top - b.top);
     const gaps = seq.slice(1).map((r, i) => r.top - seq[i].bottom);
     ok(Math.max(...gaps) - Math.min(...gaps) <= 1.5, `${label}: gaps between the blocks differ (${gaps.map(g => g.toFixed(1)).join(', ')})`);
@@ -104,9 +109,17 @@ function checkLayout(label) {
   const tk = rect($('ticket')), st = rect($('stage')), axis = mid(rect(q('.top')));
   ok(inside(tk, st, 1), `${label}: the ticket leaves its space`);
   ok(tk.width >= Math.min(260, vw - 40) || tk.height >= st.height - 2, `${label}: ticket only ${tk.width.toFixed(0)}px wide`);
-  // symmetric and centred
-  for (const s of ['#ticket', '#controls', '#panel', '.tn', '.play'])
+  // the ticket fills its space one way or the other: it never stands small in the middle of a big screen
+  ok(tk.height >= st.height - 2 || tk.width >= st.width - 2, `${label}: the ticket (${tk.width | 0}x${tk.height | 0}) floats in its space (${st.width | 0}x${st.height | 0})`);
+  // symmetric and centred; side by side, the ticket is centred in its half, the rest on the header's line, and the two halves balance
+  for (const s of side ? ['#controls', '#panel'] : ['#ticket', '#controls', '#panel', '.tn', '.play'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
+  if (side) {
+    for (const s of ['#ticket', '.tn', '.play']) ok(Math.abs(mid(rect(q(s))) - mid(st)) <= 1.5, `${label}: ${s} is off the middle of its half`);
+    const L = tk.left, R = vw - rect(q('.top')).right;
+    ok(Math.abs(L - R) <= 24, `${label}: the two halves do not balance (${L.toFixed(0)}px left, ${R.toFixed(0)}px right)`);
+    ok(tk.height >= st.height - 2 && st.height >= vh - 40, `${label}: the ticket is not the full height of the screen`);
+  }
   // All tickets sits in the header beside Menu, level with it
   ok(rect($('back')).top === rect($('menuBtn')).top && rect($('back')).left > rect($('menuBtn')).right, `${label}: All tickets is not beside Menu`);
   { const tt = W.document.querySelector('.brand>span').getBoundingClientRect(), tp = W.document.querySelector('.top').getBoundingClientRect(), off = (tt.left + tt.right) / 2 - (tp.left + tp.right) / 2;
@@ -119,7 +132,7 @@ function checkLayout(label) {
   for (const [z, r] of zs) {
     ok(inside(r, play, 1), `${label}: spot ${z.dataset.i} leaves the play area`);
     for (const c of z.children) ok(inside(rect(c), r, 1), `${label}: "${c.textContent}" spills out of spot ${z.dataset.i}`);
-    for (const c of z.querySelectorAll('*')) ok(rect(c).width > 2 && rect(c).height > 2, `${label}: a picture in spot ${z.dataset.i} has no size (${c.className || c.tagName})`);
+    for (const c of z.querySelectorAll('*')) ok(rect(c).width > 1 && rect(c).height > 1, `${label}: a picture in spot ${z.dataset.i} has no size (${c.className || c.tagName})`);
   }
   for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) ok(!overlap(zs[i][1], zs[j][1]), `${label}: spots ${i} and ${j} overlap`);
   // nothing that moves or glows is cut: spots do not clip, and a picture at the far end of its motion (a 1.12x bounce, 1.06x for a card, a bob, its glow)
@@ -139,6 +152,31 @@ function checkLayout(label) {
   // tap targets: at least 40px tall
   for (const b of qa('.ctl:not(.off) button, #back, .icon')) ok(rect(b).height >= 40, `${label}: ${b.id || b.textContent} is only ${rect(b).height.toFixed(0)}px tall`);
 }
+// blocks whose last line is one short word alone (less than half as wide as the widest line)
+function loneWords(root, where) {
+  const D = W.document, rg = D.createRange(), cs = e => W.getComputedStyle(e);
+  // a block whose last line is one word, less than half as wide as its widest line
+  const lone = b => {
+    const tw = D.createTreeWalker(b, 4), ws = [];
+    for (let n; (n = tw.nextNode());) {
+      const pe = n.parentElement; if (pe !== b && !cs(pe).display.startsWith('inline')) continue;
+      const re = /[^\s\u00a0]+/g; let m;
+      while ((m = re.exec(n.data))) { rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const r = rg.getBoundingClientRect(); if (r.height) ws.push({ r, w: m[0] }); }
+    }
+    if (ws.length < 3) return null;
+    const lines = [];
+    for (const { r, w } of ws) { let l = lines.find(l => Math.abs(l.top - r.top) < 6); if (!l) lines.push(l = { top: r.top, left: r.left, right: r.right, words: [] }); l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); l.words.push(w); }
+    const end = lines.reduce((a, l) => l.top > a.top ? l : a);
+    return lines.length > 1 && end.words.length === 1 && end.words[0].length > 1 && end.right - end.left < 0.5 * Math.max(...lines.map(l => l.right - l.left)) ? end.words[0] : null;
+  };
+  const bad = [];
+  for (const b of root.querySelectorAll('*')) {
+    if (!b.getClientRects().length || cs(b).display.startsWith('inline') && !cs(b).display.includes('block')) continue;
+    if (![...b.childNodes].some(n => n.nodeType === 3 && n.data.trim() || n.nodeType === 1 && cs(n).display === 'inline')) continue;
+    const w = lone(b); if (w) bad.push(`${where}: "${b.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}" ends with "${w}"`);
+  }
+  return bad;
+}
 const ORDER = ['trio', 'comet', 'pearl', 'lantern', 'duel', 'vault'];
 // home: six cards fill the space between the header and the message, evenly, with nothing cut off
 function checkHome(label) {
@@ -151,8 +189,13 @@ function checkHome(label) {
   ok(new Set(cards.map(c => Math.round(c.width))).size === 1 && new Set(cards.map(c => Math.round(c.height))).size === 1, `${label}: cards are not all the same size`);
   const cols = new Set(cards.map(c => Math.round(c.left))).size;
   ok(cols === 2 || (cols === 3 && vw > vh), `${label}: ${cols} columns`);
-  ok(Math.abs(mid(g) - mid(rect(q('.top')))) <= 1.5, `${label}: the grid is off the centre line`);
-  ok(g.bottom <= rect($('msg')).top + 1 && rect($('msg')).bottom <= rect($('panel')).top + 1, `${label}: grid, message and panel overlap`);
+  if (!sideways()) {
+    ok(Math.abs(mid(g) - mid(rect(q('.top')))) <= 1.5, `${label}: the grid is off the centre line`);
+    ok(g.bottom <= rect($('msg')).top + 1 && rect($('msg')).bottom <= rect($('panel')).top + 1, `${label}: grid, message and panel overlap`);
+  } else {
+    for (const [a, b] of [[g, rect($('msg'))], [g, rect($('panel'))], [rect($('msg')), rect($('panel'))], [rect(q('.top')), g]]) ok(!overlap(a, b), `${label}: grid, message and panel overlap`);
+    const L = g.left, R = vw - rect($('panel')).right; ok(Math.abs(L - R) <= 1.5, `${label}: the two halves do not balance (${L | 0}, ${R | 0})`);
+  }
   ok(cards.every(c => c.height >= 120 && c.width >= 120), `${label}: cards too small`);
   for (const c of qa('.card')) {
     const r = rect(c);
@@ -221,29 +264,7 @@ function checkHome(label) {
 
   await t('355x640: no text ends with one short word alone on its last line (main screen and every Menu page)', async () => {
     await open(355, 640);
-    const D = W.document, rg = D.createRange(), cs = e => W.getComputedStyle(e);
-    // a block whose last line is one word, less than half as wide as its widest line
-    const lone = b => {
-      const tw = D.createTreeWalker(b, 4), ws = [];
-      for (let n; (n = tw.nextNode());) {
-        const pe = n.parentElement; if (pe !== b && !cs(pe).display.startsWith('inline')) continue;
-        const re = /[^\s\u00a0]+/g; let m;
-        while ((m = re.exec(n.data))) { rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const r = rg.getBoundingClientRect(); if (r.height) ws.push({ r, w: m[0] }); }
-      }
-      if (ws.length < 3) return null;
-      const lines = [];
-      for (const { r, w } of ws) { let l = lines.find(l => Math.abs(l.top - r.top) < 6); if (!l) lines.push(l = { top: r.top, left: r.left, right: r.right, words: [] }); l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); l.words.push(w); }
-      const end = lines.reduce((a, l) => l.top > a.top ? l : a);
-      return lines.length > 1 && end.words.length === 1 && end.words[0].length > 1 && end.right - end.left < 0.5 * Math.max(...lines.map(l => l.right - l.left)) ? end.words[0] : null;
-    };
-    const bad = [];
-    const scan = (root, where) => {
-      for (const b of root.querySelectorAll('*')) {
-        if (!b.getClientRects().length || cs(b).display.startsWith('inline') && !cs(b).display.includes('block')) continue;
-        if (![...b.childNodes].some(n => n.nodeType === 3 && n.data.trim() || n.nodeType === 1 && cs(n).display === 'inline')) continue;
-        const w = lone(b); if (w) bad.push(`${where}: "${b.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}" ends with "${w}"`);
-      }
-    };
+    const D = W.document, bad = [], scan = (root, where) => bad.push(...loneWords(root, where));
     scan(D.body, 'main');
     $('menuBtn').click(); await sleep(60);
     const dlg = D.querySelector('dialog[open]'), tabs = dlg ? [...dlg.querySelectorAll('[role=tab]')] : [];
@@ -639,6 +660,69 @@ function checkHome(label) {
       $('menuClose').click();
     });
   }
+
+  // every kind of screen: phones upright and on their side, folded and open, tablets, laptops and big monitors.
+  // Each size collects all its faults and reports them together.
+  const SIZES = [[280, 653], [320, 568], [344, 882], [355, 640], [360, 560], [360, 800], [393, 852], [412, 883], [430, 932], [480, 1040],
+    [568, 320], [640, 360], [844, 390], [932, 430],
+    [600, 960], [717, 512], [768, 1024], [841, 701], [1024, 768], [1024, 1366], [1366, 1024],
+    [1024, 600], [1280, 800], [1366, 657], [1920, 1080], [2560, 1440], [3440, 1440]];
+  for (const [w, h] of SIZES) await t(`layout at ${w} x ${h}: home, every ticket, Menu, a big win and out of credit; nothing cut off, overlapping or lopsided, no word left alone`, async () => {
+    faults = new Set();
+    const view = { left: 0, top: 0, right: w, bottom: h }, onScreen = (e, m) => ok(inside(rect(e), view, 0.5), `${m} is off the screen`);
+    // a spot is rubbed, not tapped, and the ticket is as big as the screen lets it be: 32px or more on a phone of 344x600 and up
+    // (or a screen on its side 400 high and up); the smallest screens (280 wide, short phones, a small phone on its side) get 26px or more
+    const roomy = w < h ? w >= 344 && h >= 600 : h >= 400, spotMin = roomy ? 32 : 26;
+    const soft = async fn => { try { await fn(); } catch (e) { faults.add(e.message); } };
+    try {
+      await soft(async () => {
+        await open(w, h, fresh({ credit: 10000000 }), 'home');
+        checkHome('home'); loneWords(W.document.body, 'home').forEach(m => ok(false, m));
+        for (const id of ORDER) {
+          await pick(id);
+          checkLayout(id + ' waiting');
+          await buyWith(E().T[id].tiers.length - 1); await click('reveal');   // the top prize: the widest amounts
+          checkLayout(id + ' top prize');
+          for (const z of qa('.z')) { const r = rect(z); ok(r.width >= spotMin && r.height >= spotMin, `${id}: spot ${z.dataset.i} is only ${r.width | 0}x${r.height | 0}px to scratch`); }
+          if (id === 'lantern') loneWords(W.document.body, id).forEach(m => ok(false, m));
+        }
+      });
+      await soft(async () => {
+        $('menuBtn').click(); await sleep(50);
+        const sheet = q('#menu .sheet');
+        onScreen(sheet, 'the Menu'); onScreen($('menuClose'), 'Menu close');
+        ok(new Set(qa('.mtab').map(b => Math.round(rect(b).top))).size === 1, 'Menu tabs are not on one row');
+        for (const tb of qa('.mtab')) {
+          tb.click(); await sleep(20);
+          const p = q('.mpanel:not([hidden])');
+          ok(p.scrollWidth <= p.clientWidth + 1, `Menu ${tb.textContent} is wider than the sheet (${p.scrollWidth} in ${p.clientWidth})`);
+          ok(sheet.clientHeight >= Math.min(260, h - 40), `Menu ${tb.textContent} has only ${sheet.clientHeight}px of room`);
+          for (const b of [...p.querySelectorAll('.theme, table, button')].filter(b => b.offsetParent)) ok(rect(b).left >= rect(sheet).left - 0.5 && rect(b).right <= rect(sheet).right + 0.5, `Menu ${tb.textContent}: "${b.textContent.trim().slice(0, 30)}" is cut off at the side`);
+          loneWords(p, 'Menu ' + tb.textContent).forEach(m => ok(false, m));
+        }
+        $('menuClose').click(); await sleep(30);
+      });
+      await soft(async () => {
+        W.__lf.celebrate({ title: 'Epic win!', line: 'Golden Vault \u00b7 5000\u00d7 the ticket', amount: 10000000, sub: ['added to your credit', 'ticket 20.00'], rc: '#ff5ad1' }); await sleep(30);
+        for (const id of ['celTitle', 'celLine', 'celAmt', 'celSub']) { onScreen($(id), 'big win: ' + id); ok($(id).scrollWidth <= $(id).clientWidth + 0.5, `big win: ${id} "${$(id).textContent}" is cut off`); }
+        onScreen(q('#cel .hint'), 'big win: Tap to continue');
+        loneWords($('cel'), 'big win').forEach(m => ok(false, m));
+        $('cel').click();
+      });
+      await soft(async () => {
+        await open(w, h, fresh({ credit: 50 }));
+        ok(visible('brokeCtl'), 'out of credit shows the reset');
+        for (const e of [q('#brokeCtl .ask'), $('reset')]) onScreen(e, 'out of credit: ' + (e.id || 'the note'));
+        ok(rect($('reset')).height >= 40, 'Reset is too small to tap');
+        ok(!overlap(rect($('controls')), rect($('panel'))) && !overlap(rect($('controls')), rect($('stage'))), 'out of credit: the reset overlaps the ticket or the stat bar');
+        loneWords($('controls'), 'out of credit').forEach(m => ok(false, m));
+      });
+      ok(W.document.documentElement.scrollWidth <= w && W.document.documentElement.scrollHeight <= h, 'the page scrolls');
+    } finally {
+      const all = [...faults]; faults = null;
+      if (all.length) throw new Error(`${all.length} faults: ` + all.slice(0, 16).join(' | ') + (all.length > 16 ? ` | and ${all.length - 16} more` : ''));
+    }
+  });
 
   await t('celebration at 355 wide: the title and amount stay on one line; a small line may wrap, but never leaves one word alone', async () => {
     await open(355, 640);

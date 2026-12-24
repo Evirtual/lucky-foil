@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const fmt = E.fmt;
 const seed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] || 1; };
 const pct = x => (x * 100).toFixed(2) + '%';
+// your own return can be huge after a big win: from 1,000% on, whole percents with separators, so the column fits a phone
+const pctRes = x => x >= 10 ? Math.round(x * 100).toLocaleString('en-US') + '%' : pct(x);
 const oneIn = x => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '\u2660\uFE0F', vault: '\u{1F510}' };
 const SYM = { shell: '\u{1F41A}', fish: '\u{1F420}', crab: '\u{1F980}', anchor: '\u2693', star: '\u2B50', lantern: '\u{1F3EE}', moon: '\u{1F319}',
@@ -162,7 +164,9 @@ function buildTicket(anim) {
 function fit() {
   const st = $('stage').getBoundingClientRect();
   if (!st.width) return;
-  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, 470)));
+  // the widest a ticket gets: 470px, more on a big screen (--tcap in css/fit.css)
+  const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tcap')) || 470;
+  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, cap)));
   const th = Math.floor(Math.max(tw / 0.86, Math.min(st.height, tw / 0.6)));
   document.documentElement.style.setProperty('--tw', tw + 'px');
   document.documentElement.style.setProperty('--th', th + 'px');
@@ -615,15 +619,16 @@ function renderMute() {
 // ---------- menu ----------
 function renderMenu(confirming = false) {
   const t = T(), live = inPlay();
-  $('nowPlaying').textContent = `Now playing: ${t.name} \u00b7 ${fmt(t.price)} a ticket \u00b7 win up to ${fmt(t.top)}` + (live ? ' \u00b7 ticket in play' : '');
+  // each part kept whole, so a narrow Menu breaks the line between parts, never leaving an amount alone
+  $('nowPlaying').innerHTML = `Now playing: <span class="nw">${t.name}</span> \u00b7 <span class="nw">${fmt(t.price)} a ticket</span> \u00b7 <span class="nw">win up to ${fmt(t.top)}</span>` + (live ? ' \u00b7 <span class="nw">ticket in play</span>' : '');
   // your results
   let n = 0, sp = 0, won = 0;
   const rows = E.ORDER.map(id => {
     const x = S.stats[id]; n += x.n; sp += x.spent; won += x.won;
-    return `<tr><td><b>${E.T[id].name}</b><small>${x.n} bought</small></td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pct(x.won / x.spent) : '\u2014'}</td></tr>`;
+    return `<tr><td><b>${E.T[id].name}</b><small>${x.n} bought</small></td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pctRes(x.won / x.spent) : '\u2014'}</td></tr>`;
   });
   $('resTable').innerHTML = '<tr><th>Ticket</th><th>Spent</th><th>Won</th><th>Return</th></tr>' + rows.join('')
-    + `<tr class="tot"><td><b>All</b><small>${n} bought</small></td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pct(won / sp) : '\u2014'}</td></tr>`;
+    + `<tr class="tot"><td><b>All</b><small>${n} bought</small></td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pctRes(won / sp) : '\u2014'}</td></tr>`;
   // tickets and odds
   document.querySelectorAll('.tko').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tk === S.theme)); b.disabled = live && b.dataset.tk !== S.tk.theme; });
   $('tkNote').textContent = live ? `Finish the ${E.T[S.tk.theme].name} ticket in play first to switch tickets.` : `${t.name}: ${t.short.toLowerCase()}. ${t.rule}`;

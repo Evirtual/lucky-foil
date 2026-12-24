@@ -1,0 +1,77 @@
+/* Lucky Foil 5 on every other kind of screen. Loaded last: the phone held upright (app.css) is not changed here.
+   Checked at 27 sizes by tests/ui.html ("layout at"). */
+
+/* short phones (small screens, or browser bars taking the height): the parts sit closer and the buttons are a little
+   lower, so the ticket keeps its size; out of credit, the note sits beside Reset instead of above it */
+@media (orientation:portrait) and (max-height:620px){
+  #app{--gap:8px}
+  #msg{height:28px;font-size:12.5px}
+  #msg span{padding:3px 12px}
+  .side,.buy,.wide{height:46px}
+  .buy span{font-size:17px}
+  #brokeCtl{grid-template-columns:1fr auto;gap:10px}
+  #brokeCtl .ask{text-align:left;font-size:11.5px;line-height:1.2}
+  #reset{padding:0 14px;font-size:13px}
+  #panel div{padding-top:7px;padding-bottom:8px}
+  #panel small{margin-bottom:5px}
+  @supports (text-box:trim-both cap alphabetic){#panel div{padding:9px 6px 9.7px}#panel small{margin-bottom:9px}}
+}
+
+/* narrow phones (folded, 280 to 330 wide): slimmer header buttons, so the name fits between them */
+@media (max-width:330px){
+  #app{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+  .icon{width:36px}
+  .top{gap:4px}.top .tl,.top .tright{gap:2px}
+  .brand{font-size:clamp(12px,calc((100cqw - 168px) / 6.77),24px)}
+  #app.home .brand{font-size:clamp(12px,calc((100cqw - 100px) / 6.77),24px)}
+}
+
+/* phones on their side, and other wide screens with little height: two halves side by side.
+   On a ticket: the ticket on the left at the full height of the screen; the header, message, buttons and stat bar on the right.
+   On the home screen: the header across the top, the six tickets in two rows on the left, the message and stat bar on the right. */
+@media (orientation:landscape) and (max-height:620px){
+  #app{max-width:none;display:grid;justify-content:center;column-gap:clamp(14px,3vw,40px);row-gap:8px;
+    --lc:min(470px,calc((100dvh - 16px) * .86),calc(100vw - 20px - clamp(14px,3vw,40px) - 270px));
+    grid-template-columns:var(--lc) minmax(270px,360px);
+    grid-template-rows:auto 1fr auto auto auto 1fr;
+    grid-template-areas:"stage top" "stage ." "stage msg" "stage ctl" "stage panel" "stage ."}
+  .top{grid-area:top}#stage,#home{grid-area:stage}#msg{grid-area:msg}#controls{grid-area:ctl;max-width:none}#panel{grid-area:panel;max-width:none}
+  /* the header on a ticket: the name on its own line, the buttons under it at each end */
+  #app:not(.home) .top{height:auto;grid-template-columns:auto 1fr auto;grid-template-areas:"brand brand brand" "tl . tr";row-gap:8px}
+  #app:not(.home) .brand{grid-area:brand;font-size:20px}
+  #app:not(.home) .tl{grid-area:tl}#app:not(.home) .tright{grid-area:tr}
+  /* the message may take two lines here: the half is narrow, and there is height to spare */
+  #msg{height:46px;font-size:13px}
+  #msg span{white-space:normal;text-wrap:balance;padding:4px 14px;border-radius:16px}
+  .side,.buy,.wide{height:46px}
+  #brokeCtl .ask{font-size:12px}
+
+  #app.home{grid-template-columns:minmax(0,1fr) clamp(150px,24vw,280px);grid-template-rows:auto 1fr auto auto auto 1fr;
+    grid-template-areas:"top top" "stage ." "stage msg" "stage ctl" "stage panel" "stage ."}
+  #app.home #grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none;gap:10px}
+  #app.home #panel{grid-template-columns:1fr}
+  #app.home #panel div+div{border-left:0;border-top:1px solid #f5c45133}
+  #app.home #brokeCtl{grid-template-columns:1fr}
+}
+
+/* narrow phones: your results table (name, spent, won, return) in slightly smaller type, so a big return still fits across */
+@media (max-width:380px){.res{font-size:11px!important}.res td:first-child small{font-size:10px}}
+
+/* the Menu on a folded phone (280 to 330 wide): the sheet uses more of the width, the tables are a size smaller,
+   and a ticket's name in your results may take two lines, so every column fits across without scrolling sideways */
+@media (max-width:330px){
+  dialog{max-width:calc(100vw - 12px)}
+  .sheet{padding-left:12px;padding-right:12px;scrollbar-width:none}
+  .mtabs{margin-left:-12px;margin-right:-12px;padding-left:8px;padding-right:8px}
+  .sheet table{font-size:11.5px}
+  .sheet th,.sheet td{padding-left:3px;padding-right:3px}
+  .res td:first-child b{white-space:normal}
+}
+
+/* big screens (large tablets, monitors): the ticket keeps its phone shape and grows with the height, up to 740px wide,
+   with the buttons and stat bar as wide as it, so it does not stand small and tall in the middle of the screen */
+@media (min-width:900px) and (min-height:900px){
+  :root{--tcap:740px}
+  #app{max-width:800px}
+  #controls,#panel{max-width:none}
+}
