@@ -364,7 +364,6 @@ function checkHome(label) {
     $('menuBtn').click(); await sleep(30);
     const bd = W.getComputedStyle($('menu'), '::backdrop').backgroundImage;
     ok(/rgba\(0, 0, 0, 0\)( 100%)?\)$/.test(bd), 'the dark layer behind the Menu is clear at the bottom, so the page ends in the bar colour: ' + bd);
-    const sheet = rect(q('#menu .sheet')); ok(W.innerHeight - sheet.bottom >= 8, 'the Menu itself stops short of the bottom edge');
     ok(bar() !== top && parseInt(bar().slice(1, 3), 16) < parseInt(top.slice(1, 3), 16), 'the status bar is dimmed with the page: ' + bar());
     $('menu').close(); await sleep(30); eq(bar(), top, 'status bar back after the Menu');
     $('rulesBtn').click(); await sleep(30); ok(bar() !== top, 'dimmed for the Rules too'); $('menu').close(); await sleep(30); eq(bar(), top, 'and back');
@@ -373,6 +372,32 @@ function checkHome(label) {
     ok(g.backgroundImage.endsWith(rgb + ')') && g.bottom === '0px' && parseFloat(g.height) > 150 && g.pointerEvents === 'none', 'the celebration fades into ' + rgb + ' at the bottom: ' + g.backgroundImage + ' ' + g.height);
     ok(+W.getComputedStyle(q('#cel .box')).zIndex > +g.zIndex, 'the words stay above the fade');
     $('cel').click(); eq(bar(), top, 'status bar back after the win');
+  });
+
+  await t('the Menu fills an upright phone (up to 600 wide), ends in the bar colour, and the X and Escape close it; elsewhere it floats', async () => {
+    for (const [w, h, full] of [[280, 653, 1], [412, 883, 1], [600, 960, 1], [851, 393, 0], [1280, 800, 0]]) {
+      await open(w, h);
+      const D = W.document, bar = () => D.querySelector('meta[name=theme-color]').content, top = bar(), cs = W.getComputedStyle(D.documentElement), v = k => cs.getPropertyValue(k).trim();
+      const rgb = c => 'rgb(' + [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ') + ')', N = `${w}x${h}: `;
+      $('menuBtn').click(); await sleep(30);
+      const m = $('menu'), r = rect(m), st = W.getComputedStyle(m);
+      if (full) {
+        ok(r.left <= 0.5 && r.top <= 0.5 && r.right >= w - 0.5 && r.bottom >= h - 0.5, N + `the Menu covers the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
+        ok(parseFloat(st.borderTopLeftRadius) === 0 && parseFloat(st.borderLeftWidth) === 0 && st.boxShadow === 'none', N + 'no corners, border or shadow');
+        ok(st.backgroundImage.endsWith(rgb(v('--nav')) + ')'), N + 'it ends in the navigation bar colour: ' + st.backgroundImage);
+        eq(bar(), v('--rail'), N + 'the status bar takes the Menu top colour');
+        const x = rect($('menuClose')); ok(x.top >= 0 && x.right <= w && x.height >= 40, N + 'the X is on screen and big enough');
+        const sh = q('#menu .sheet'); ok(sh.clientWidth >= w - 1 && rect(sh).bottom >= h - 0.5, N + 'the sheet fills it');
+      } else {
+        ok(r.width < w - 20 && r.height < h - 10, N + 'the Menu floats as before');
+        ok(bar() !== top, N + 'the status bar dims with the page');
+      }
+      $('menuClose').click(); await sleep(30); ok(!m.open, N + 'the X closes it'); eq(bar(), top, N + 'status bar back');
+      $('menuBtn').click(); await sleep(30);
+      m.dispatchEvent(new W.Event('cancel', { cancelable: true })); m.close(); await sleep(30);   // what Escape and Android's back do to a modal dialog
+      ok(!m.open, N + 'Escape / back closes it'); eq(bar(), top, N + 'status bar back after Escape');
+    }
+    await open(412, 883);
   });
 
   await t('Menu: tabs Play, Tickets, Look, Rules, More; arrow keys; exact odds; version line at the bottom of More', async () => {

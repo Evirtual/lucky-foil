@@ -75,3 +75,13 @@
   #app{max-width:800px}
   #controls,#panel{max-width:none}
 }
+
+/* an upright phone (up to 600 wide): the Menu covers the whole screen, no strip of the game around it. No corners, border or
+   shadow; it ends in the navigation bar's colour at the bottom. The X, Escape and the phone's back button close it.
+   Wider windows and phones on their side keep the floating sheet. */
+@media (max-width:600px) and (orientation:portrait){
+  #menu{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;
+    background:linear-gradient(var(--rail) calc(100% - 120px),var(--nav))}
+  #menu .sheet{height:100%;max-height:none;padding-top:max(18px,calc(env(safe-area-inset-top) + 12px));padding-bottom:max(24px,calc(env(safe-area-inset-bottom) + 16px))}
+  #menu .mtabs{top:calc(-1 * max(18px,calc(env(safe-area-inset-top) + 12px)))}
+}

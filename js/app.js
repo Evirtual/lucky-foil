@@ -708,7 +708,9 @@ $('muteBtn').onclick = toggleMute;
 const MENU_TOP = (() => { const c = (document.querySelector('meta[name=theme-color]')?.content || '#33265a').slice(1); return '#' + [0, 2, 4].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join(''); })();
 // put back as soon as it closes, whichever way (button, tap outside, Esc): the open attribute goes, which an observer sees at once
 new MutationObserver(() => { if (!$('menu').open) statusBar(THEME_COLOR); }).observe($('menu'), { attributes: true, attributeFilter: ['open'] });
-const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); statusBar(MENU_TOP); };
+// on an upright phone the Menu fills the screen (css/fit.css), so the status bar takes the Menu's own top colour
+const MENU_FULL = matchMedia('(max-width:600px) and (orientation:portrait)');
+const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); statusBar(MENU_FULL.matches ? getComputedStyle(document.documentElement).getPropertyValue('--rail').trim() : MENU_TOP); };
 $('menuBtn').onclick = () => openMenu('play');
 // ? opens the Menu straight at the rules
 $('rulesBtn').onclick = () => openMenu('rules');
