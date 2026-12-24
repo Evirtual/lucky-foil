@@ -2,4 +2,5 @@
 <resources>
     <color name="bg">#33265A</color>
     <color name="accent">#FFD257</color>
+    <color name="splash">#1B1B47</color>
 </resources>
