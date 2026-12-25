@@ -802,7 +802,8 @@ function checkHome(label) {
     faults = new Set();
     try {
       // a phone with a camera strip is long: 360x780 is the shortest such shape (a 640x360 phone has no strip, and no room for one)
-      for (const [w, h] of [[919, 412], [851, 393], [780, 360]]) for (const [L, R] of [[66, 0], [0, 66], [66, 48]]) {
+      // and a short 640x360 phone with no strip, but three buttons at one side (48px)
+      for (const [w, h, sides] of [[919, 412], [851, 393], [780, 360], [640, 360, [[0, 48], [48, 0]]]]) for (const [L, R] of sides || [[66, 0], [0, 66], [66, 48]]) {
         for (const view of ['home', 'ticket']) {
           const N = `${w}x${h} sides ${L}/${R} ${view}: `;
           await open(w, h, fresh(), view);

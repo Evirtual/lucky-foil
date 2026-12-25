@@ -56,7 +56,9 @@
   .side,.buy,.wide{height:46px}
   #brokeCtl .ask{font-size:12px}
 
-  #app.home{grid-template-columns:minmax(0,1fr) clamp(150px,24vw,280px);grid-template-rows:auto 1fr auto auto auto 1fr;
+  /* a bar at the side (camera strip or three buttons) costs the six tickets width on both sides: the right-hand column gives
+     back a quarter of it, so a 640-wide phone with a 48px button bar keeps its tickets 120 wide. No bar: as before */
+  #app.home{grid-template-columns:minmax(0,1fr) clamp(140px,calc(24vw - var(--safe-side) / 4),280px);grid-template-rows:auto 1fr auto auto auto 1fr;
     grid-template-areas:"top top" "stage ." "stage msg" "stage ctl" "stage panel" "stage ."}
   #app.home #grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none;gap:10px}
   #app.home #panel{grid-template-columns:1fr}
