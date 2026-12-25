@@ -623,6 +623,35 @@ function checkHome(label) {
     ok(S().tk.paid && qa('.z.hit').length > 0, 'the finished ticket is still shown with its win');
   });
 
+  // a spot that opens mid-scratch is saved when the finger lifts or the page goes away; money never waits for that
+  const rubNoLift = (i, passes = 7) => {
+    const cv = $('foil'), z = W.__lf.zones()[i];
+    const ev = (type, x, y) => cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, buttons: 1 }));
+    ev('pointerdown', z.x + 2, z.y + 2);
+    for (let p = 0; p <= passes; p++) { const y = z.y + z.h * p / passes; ev('pointermove', z.x + 1, y); ev('pointermove', z.x + z.w - 1, y); }
+  };
+  await t('the page closed mid-scratch, finger still down: the spots it opened stay open, the credit is as it was', async () => {
+    await open(412, 915, fresh());
+    await pick('pearl');
+    await buyWith(0);
+    rubNoLift(2); await sleep(150); rubNoLift(2, 9);      // the spot opens (checked at most every 110 ms while the finger moves)
+    eq(S().tk.open[2], true, 'opened while the finger is still down');
+    await open(412, 915, null);                          // the page goes away and comes back
+    eq(credit(), 500000 - 300, 'the price stays spent, nothing more');
+    eq(S().tk.open[2], true, 'the spot opened before the page closed is still open'); eq(W.__lf.foilAt(2), 0, 'and clear');
+  });
+  await t('the last spot opened with the finger still down: the prize is saved at once', async () => {
+    await open(412, 915, fresh());
+    await pick('trio');
+    await buyWith(0);                                     // 1.00 back on a 1.00 ticket
+    const n = S().tk.open.length;
+    for (let i = 0; i < n - 1; i++) await scratch(i);
+    rubNoLift(n - 1); await sleep(150); rubNoLift(n - 1, 9);
+    eq(S().tk.paid, true, 'paid with the finger still down');
+    eq(JSON.parse(localStorage.getItem(KEY)).credit, credit(), 'the credit with the prize is already saved');
+    eq(JSON.parse(localStorage.getItem(KEY)).tk.paid, true, 'and the ticket saved as paid');
+  });
+
   await t('a damaged saved ticket is not played: its price goes back', async () => {
     const tk = { theme: 'lantern', seed: 1, price: 500, prize: 999999, tier: 2, zones: [], open: [], paid: false };
     await open(412, 915, fresh({ credit: 1000, tk, theme: 'lantern' }), 'home');

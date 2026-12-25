@@ -193,8 +193,18 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @keyframes sway{50%{translate:9% 0;rotate:4deg}}
 @keyframes scuttle{25%{translate:-9% 0}75%{translate:9% 0}}
 @keyframes swing{25%{rotate:9deg}75%{rotate:-9deg}}
-@keyframes twinkle{50%{scale:1.08;rotate:8deg;filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0)}}
-@keyframes glow{50%{filter:drop-shadow(0 0 5px #ffe39a) brightness(1.15)}}
+@keyframes twinkle{50%{scale:1.08;rotate:8deg}}
+@keyframes glow{}
+.z .e{position:relative}
+.z.open .e[data-s=star]::after,.z.open .e[data-s=gem]::after,.z.open .e[data-s=crown]::after,.z.open .e[data-s=key]::after,.z.open .e[data-s=bag]::after,.z.open .e[data-s=vault]::after,.z.open .e[data-s=comet]::after,.z.open .e[data-s=moon]::after,.z.open .e[data-s=blossom]::after{
+  content:attr(data-g);position:absolute;inset:0;opacity:0;pointer-events:none;filter:brightness(1.25) drop-shadow(0 0 4px #fff6a0);animation:glowon 1.9s ease-in-out .6s infinite}
+.z.open .e[data-s=comet]::after{animation-duration:2s;animation-delay:.55s}
+.z.open .e[data-s=moon]::after,.z.open .e[data-s=blossom]::after{filter:drop-shadow(0 0 5px #ffe39a) brightness(1.15);animation-duration:2.6s}
+@keyframes glowon{50%{opacity:1}}
+/* a winner bounces instead (.z.hit.pulse>* replaces its animations): no twinkle, so no glow either */
+.z.hit.pulse .e::after{display:none}
+.fast .z .e::after{animation:none!important;display:none}
+@media (prefers-reduced-motion:reduce){.z .e::after{animation:none!important;display:none}}
 @keyframes wiggle{25%{rotate:-7deg}75%{rotate:7deg}}
 @keyframes glint{50%{filter:brightness(1.2) drop-shadow(0 0 5px #fff)}}
 @keyframes hitp{45%{transform:scale(1.12) rotate(-4deg)}75%{transform:scale(.96)}}
@@ -387,6 +397,8 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - 150px),#0000)}
 #celSub{margin:10px 0 0;font:500 14px/1.45 Rubik,sans-serif;color:#ffffffc0}
 #celSub span{display:block;padding:0 6px;text-wrap:balance}
 #cel .hint{margin:22px 0 0;font:600 13px Rubik,sans-serif;color:#ffffffa0}
+html.menufull #app{visibility:hidden}
+html.covered #app *,html.covered #app *::before,html.covered #app *::after{animation-play-state:paused!important}
 #cel.in{animation:celIn .3s ease-out}
 #cel.in .rays{animation:celRays 14s linear infinite}
 #cel.in .art{animation:celArt .8s cubic-bezier(.2,1.6,.4,1) .05s both}

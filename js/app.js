@@ -20,7 +20,7 @@ const FOILS = ['silver', 'gold', 'copper', 'holo'], BRUSHES = ['coin', 'wide'];
 // ---------- state + storage ----------
 const blank = () => ({ n: 0, spent: 0, won: 0, best: 0 });
 let S = { v: 1, credit: START, theme: 'trio', tk: null, foil: 'silver', brush: 'coin', mute: false, last: null, stats: {} };
-let busy = false, fast = false, force = null, saveFailed = false, note = '', noteTone = '';
+let busy = false, fast = false, force = null, nextSeed = null, saveFailed = false, note = '', noteTone = '';
 const okCents = x => Number.isInteger(x) && x >= 0 && x < 1e13;
 function load() {
   let s = null, raw = null, repaired = false;
@@ -68,21 +68,26 @@ const BUF = {};
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
 
 function audioInit() {
-  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
+  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); nap(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     for (const [k, f] of Object.entries(SND))
       fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
   } catch { AC = null; }
 }
+// asleep after 4 quiet seconds: the scratch noise stops and the sound engine rests; a touch, a key or a sound wakes it
+function nap() { clearTimeout(nap.t); nap.t = setTimeout(() => { if (noise) { try { noise.stop(); noise.disconnect(); } catch {} noise = null; noiseGain = null; } if (AC && AC.state === 'running') AC.suspend().catch(() => {}); }, 4000); }
 function play(k, vol = 1) {
   if (S.mute || !AC || !BUF[k]) return;
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  nap();
   try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(AC.destination); s.start(); } catch {}
 }
 // the scratch: filtered noise, louder the faster you rub
 function scratchSound(speed) {
   if (TEST && !S.mute) window.__scratched = (window.__scratched || 0) + 1;   // tests read that the scratch was heard
   if (S.mute || !AC) return;
+  nap();
   try {
     if (!noise) {
       const len = AC.sampleRate, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
@@ -160,7 +165,8 @@ function buildTicket(anim) {
     const same = zs.filter(z => z.classList[1] === kind);
     if (same.some(z => z.querySelector('.v'))) same.forEach(z => { if (z.firstChild && !z.querySelector('.v')) z.insertAdjacentHTML('beforeend', '<b class="v ph" aria-hidden="true">0.00</b>'); });
   }
-  cv = $('foil'); cx = cv.getContext('2d', { willReadFrequently: true });
+  el.querySelectorAll('#play .e').forEach(e => { e.dataset.g = e.textContent; });   // the copy that carries the glow (css)
+  cv = $('foil'); cx = cv.getContext('2d');
   wireFoil();
   fit();
   if (tk && tk.paid) markHits(false);
@@ -275,7 +281,9 @@ function clearSpot(q, alpha = 1) {
 }
 
 // ---------- scratching ----------
-let down = null, checkT = 0;
+let down = null, checkT = 0, unsaved = false;
+addEventListener('pagehide', () => { if (unsaved) { unsaved = false; save(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && unsaved) { unsaved = false; save(); } }); const dirty = new Set();   // spots a stroke came near since the last check
 const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
 function pt(e) { const r = cv.getBoundingClientRect(), kx = cv.width / (r.width || 1), ky = cv.height / (r.height || 1); return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky, t: e.timeStamp || performance.now() }; }
 let flakeT = 0, flk = [], flkRun = false;
@@ -329,6 +337,9 @@ function drawFlakes(now) {
 }
 function rub(a, b) {
   const w = brushW();
+  // the stroke, its round end and its bites reach at most 0.8 of the brush past the line
+  { const m = w * 0.8, x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, y0 = Math.min(a.y, b.y) - m, y1 = Math.max(a.y, b.y) + m;
+    for (let i = 0; i < rects.length; i++) { const q = rects[i]; if (q.x < x1 && q.x + q.w > x0 && q.y < y1 && q.y + q.h > y0) dirty.add(i); } }
   flakes(b.x, b.y);
   cx.save();
   cx.globalCompositeOperation = 'destination-out';
@@ -356,7 +367,7 @@ function wireFoil() {
     const now = performance.now();
     if (now - checkT > 110) { checkT = now; check(); }
   });
-  const up = () => { if (!down) return; down = null; scratchQuiet(); check(); };
+  const up = () => { if (!down) return; down = null; scratchQuiet(); check(); if (unsaved) { unsaved = false; save(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
 }
 // a spot counts as uncovered once most of its foil is gone; then it clears completely
@@ -364,16 +375,17 @@ function check() {
   const tk = shown();
   if (!tk || tk.paid) return;
   let opened = 0;
-  rects.forEach((q, i) => {
-    if (tk.open[i]) return;
+  for (const i of [...dirty]) {
+    const q = rects[i]; if (!q || tk.open[i]) continue;
     const ix = Math.round(q.x + q.w * 0.1), iy = Math.round(q.y + q.h * 0.1), iw = Math.max(1, Math.round(q.w * 0.8)), ih = Math.max(1, Math.round(q.h * 0.8));
     const d = cx.getImageData(ix, iy, iw, ih).data;
     let clear = 0, all = 0;
     const step = Math.max(1, Math.floor(Math.min(iw, ih) / 16));
     for (let y = 0; y < ih; y += step) for (let x = 0; x < iw; x += step) { all++; if (d[(y * iw + x) * 4 + 3] < 60) clear++; }
     if (clear / all >= 0.55) { openZone(i); opened++; }
-  });
-  if (opened) { play('tick', 0.35); save(); if (tk.open.every(Boolean)) finish(); else render(); }
+  }
+  dirty.clear();
+  if (opened) { play('tick', 0.35); if (tk.open.every(Boolean)) finish(); else { unsaved = true; message(); note = ''; noteTone = ''; } }
 }
 function openZone(i, wipe = false) {
   const tk = S.tk, q = rects[i];
@@ -485,7 +497,7 @@ function buy() {
   const t = T();
   if (S.credit < t.price) { setMsg(notEnough(), 'lose'); return false; }
   S.credit -= t.price;
-  S.tk = E.buy(t.id, seed(), force); force = null;
+  S.tk = E.buy(t.id, nextSeed ?? seed(), force); force = null; nextSeed = null;
   const st = S.stats[t.id]; st.n++; st.spent += t.price;
   save();
   note = ''; play('chip', 0.7);
@@ -621,7 +633,7 @@ function render() {
   const l = $('vLast');
   l.textContent = S.last == null ? '\u2014' : fmt(S.last);
   l.classList.toggle('pos', S.last > 0);
-  for (const b of document.querySelectorAll('#panel b')) fitVal(b);
+  for (const b of document.querySelectorAll('#panel b')) if (b.dataset.fit !== b.textContent) { fitVal(b); b.dataset.fit = b.textContent; }
   $('buyPrice').textContent = fmt(t.price);
   $('buy').disabled = busy || live || S.credit < t.price;
   $('reveal').disabled = busy || !live;
@@ -754,10 +766,10 @@ $('muteBtn').onclick = toggleMute;
 // while the Menu is open the status bar takes the colour of the page's top under the dark layer, and gets its own back after
 const MENU_TOP = (() => { const c = (document.querySelector('meta[name=theme-color]')?.content || '#33265a').slice(1); return '#' + [0, 2, 4].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join(''); })();
 // put back as soon as it closes, whichever way (button, tap outside, Esc): the open attribute goes, which an observer sees at once
-new MutationObserver(() => { if (!$('menu').open) statusBar(THEME_COLOR); }).observe($('menu'), { attributes: true, attributeFilter: ['open'] });
+new MutationObserver(() => { if (!$('menu').open) { statusBar(THEME_COLOR); document.documentElement.classList.remove('menufull'); } }).observe($('menu'), { attributes: true, attributeFilter: ['open'] });
 // on an upright phone the Menu fills the screen (css/fit.css), so the status bar takes the Menu's own top colour
 const MENU_FULL = matchMedia('(max-width:600px) and (orientation:portrait)');
-const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); statusBar(MENU_FULL.matches ? getComputedStyle(document.documentElement).getPropertyValue('--rail').trim() : MENU_TOP); };
+const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); document.documentElement.classList.toggle('menufull', MENU_FULL.matches); statusBar(MENU_FULL.matches ? getComputedStyle(document.documentElement).getPropertyValue('--rail').trim() : MENU_TOP); };
 $('menuBtn').onclick = () => openMenu('play');
 // ? opens the Menu straight at the rules
 $('rulesBtn').onclick = () => openMenu('rules');
@@ -802,7 +814,7 @@ function celebrate(o) {
   q('#celSub').replaceChildren(...(o.sub || []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
   const final = o.amount != null ? '+' + fmt(o.amount) : o.text || '';
   cel.dataset.quiet = o.quiet ? '1' : '';
-  cel.hidden = false; statusBar(CEL_TOP); cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
+  cel.hidden = false; statusBar(CEL_TOP); document.documentElement.classList.add('covered'); cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
   // the title and the amount keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
   celFit(q('#celTitle')); amt.textContent = final; celFit(amt);
   celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
@@ -812,16 +824,18 @@ function celebrate(o) {
   const N = !o.coins || CEL_FAST() ? 0 : calm ? 12 : o.coins;
   const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
   let alive = true;
-  const draw = () => {
+  let prevT = 0;
+  const draw = now => {
     if (!alive) return;
+    // moved by time: the same speed on a 60, 90 or 120 Hz screen, the one it has at 60 (a long stall counts as at most 3 frames)
+    const dt = prevT && now ? Math.min(3, (now - prevT) / (1000 / 60)) : 1; prevT = now || 0;
     ctx.clearRect(0, 0, W, H);
     for (const c of coins) {
-      if (!calm) { c.vy += .12 * dpr; c.x += c.vx; c.y += c.vy; c.a += c.va; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
-      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(Math.abs(Math.cos(c.a)) * .9 + .1, 1);
-      const g = ctx.createRadialGradient(-c.r * .3, -c.r * .3, c.r * .1, 0, 0, c.r); g.addColorStop(0, '#fff6b8'); g.addColorStop(.5, '#ffc21a'); g.addColorStop(1, '#a85a00');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#7a3f00'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, c.r * .62, 0, 6.283); ctx.strokeStyle = '#ffe58a'; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); ctx.restore();
+      if (!calm) { c.vy += .12 * dpr * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
+      const s = c.s || (c.s = coinPic(c.r, dpr));
+      ctx.setTransform(Math.abs(Math.cos(c.a)) * .9 + .1, 0, 0, 1, c.x, c.y); ctx.drawImage(s, -s.width / 2, -s.height / 2);
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!calm) requestAnimationFrame(draw);
   };
   if (N) draw(); else ctx.clearRect(0, 0, W, H);
@@ -841,11 +855,26 @@ function celebrate(o) {
     const tap = () => {
       if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
       if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
-      alive = false; cel.hidden = true; statusBar(THEME_COLOR); cel.onclick = null; removeEventListener('keydown', key, true); done();
+      alive = false; cel.hidden = true; statusBar(THEME_COLOR); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done();
     };
     const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
     cel.onclick = tap; addEventListener('keydown', key, true);
   });
+}
+// one coin of the rain, drawn once for its size: the gradient, its dark rim and its light inner ring
+const COINS = new Map();
+function coinPic(r, dpr) {
+  r = Math.round(r * 2) / 2;
+  const key = r + ':' + dpr; let o = COINS.get(key);
+  if (!o) {
+    const m = Math.ceil(r + dpr * 2), g = (o = document.createElement('canvas')).getContext('2d');
+    o.width = o.height = m * 2; g.translate(m, m);
+    const gr = g.createRadialGradient(-r * .3, -r * .3, r * .1, 0, 0, r); gr.addColorStop(0, '#fff6b8'); gr.addColorStop(.5, '#ffc21a'); gr.addColorStop(1, '#a85a00');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.fill(); g.strokeStyle = '#7a3f00'; g.lineWidth = 1.5 * dpr; g.stroke();
+    g.beginPath(); g.arc(0, 0, r * .62, 0, 6.283); g.strokeStyle = '#ffe58a'; g.lineWidth = 1.2 * dpr; g.stroke();
+    COINS.set(key, o);
+  }
+  return o;
 }
 // the words of an element, counted per line they sit on
 function celRows(x) {
@@ -894,6 +923,8 @@ if (TEST) window.__lf = {
   set fast(v) { fast = v; document.documentElement.classList.toggle('fast', !!v); },
   // the next ticket bought prints this prize row (index into the ticket's table, or -1 for no prize) and way
   force(tier, way = 0) { force = { tier, way }; },
+  // the next ticket bought has this seed: the same ticket face every time, to measure the same moment
+  seed(n) { nextSeed = (n >>> 0) || 1; },
   // zone rectangles in page pixels, for driving the pointer
   zones() { const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height; return rects.map(q => ({ x: r.left + q.x * kx, y: r.top + q.y * ky, w: q.w * kx, h: q.h * ky })); },
   // foil left at a point on the page (alpha 0-255), anywhere on the sheet
