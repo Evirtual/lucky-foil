@@ -17,6 +17,16 @@
   @supports (text-box:trim-both cap alphabetic){#panel div{padding:9px 6px 9.7px}#panel small{margin-bottom:9px}}
 }
 
+/* upright phones up to 700 high: out of credit, the note sits beside Reset instead of above it. The buttons' box then has no
+   empty room under Buy and Reveal all (it is as tall as the taller of its two sets), and the ticket gets that height back:
+   the safe zone's gap (css/safe-zone.css) costs 8px more than before on a screen without bars, and this pays it back.
+   Same type and button sizes; only the note's place changes. */
+@media (orientation:portrait) and (max-height:700px){
+  #brokeCtl{grid-template-columns:1fr auto;gap:10px}
+  #brokeCtl .ask{text-align:left}
+  #reset{padding:0 16px}
+}
+
 /* narrow phones (folded, 280 to 330 wide): slimmer header buttons, so the name fits between them */
 @media (max-width:330px){
   #app{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
