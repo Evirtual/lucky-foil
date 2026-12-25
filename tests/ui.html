@@ -755,6 +755,44 @@ function checkHome(label) {
     });
   }
 
+  // the safe zone (css/safe-zone.css, shared by every game): the header keeps clear of the phone's top bar and the stat bar of its
+  // bottom bar, on the shop and on a ticket. A small bar gets a gap (12px, 6px on a screen 480 high or less); a tall one, like a
+  // Pixel 10 Pro's (66 on top, 36 below), already has room inside, so the game starts at its edge; a three-button bar gets the gap
+  // back. The app sets the bars as --safe-area-inset-* on the root element; here they are faked the same way.
+  await t('safe zone: clear of the phone\'s bars at the top and the bottom, with a thin or tall swipe bar, three buttons or none, on the shop and a ticket', async () => {
+    faults = new Set();
+    try {
+      const BARS = { swipe: [52, 24], tall: [66, 36], buttons: [52, 48], none: [0, 0] };
+      for (const [w, h, kinds] of [[412, 919, 'tall swipe buttons none'], [393, 851, 'swipe buttons none'], [360, 640, 'swipe buttons none'], [344, 882, 'swipe buttons none'], [851, 393, 'none'], [1280, 800, 'none']]) {
+        for (const kind of kinds.split(' ')) {
+          const [bt, bb] = BARS[kind], gap = h <= 480 ? 6 : 12, N = `${w}x${h} ${kind}: `;
+          const wantTop = Math.max(bt, Math.min(bt + gap, 60)), wantBottom = Math.max(bb, Math.min(bb + gap, 36), Math.min(2 * bb - 36, bb + gap));
+          for (const view of ['home', 'ticket']) {
+            await open(w, h, fresh(), view);
+            const R = W.document.documentElement; R.style.setProperty('--safe-area-inset-top', bt + 'px'); R.style.setProperty('--safe-area-inset-bottom', bb + 'px');
+            W.dispatchEvent(new W.Event('resize')); await sleep(60); await idle();
+            // the ticket is refitted when its space changes size (a ResizeObserver: on the next frame, which a hidden test window can hold back)
+            if (view === 'ticket') for (const t0 = Date.now(); !inside(rect($('ticket')), rect($('stage')), 1) && Date.now() - t0 < 3000;) await sleep(50);
+            // side by side the stat bar sits in the middle of its half: there the ticket's half reaches the bottom of the safe zone
+            const side = sideways(), top = rect(q('.top')).top, bottom = h - rect(side ? $(view === 'home' ? 'home' : 'stage') : $('panel')).bottom, big = w >= 900 && h >= 600 ? 14 : 0;
+            ok(Math.abs(top - Math.max(big, wantTop)) <= 1, `${N}${view}: the header starts ${top.toFixed(1)}px from the top, not ${Math.max(big, wantTop)} (bar ${bt})`);
+            ok(Math.abs(bottom - Math.max(big, wantBottom)) <= 1, `${N}${view}: the stat bar ends ${bottom.toFixed(1)}px from the bottom, not ${Math.max(big, wantBottom)} (bar ${bb})`);
+            if (view === 'home') {
+              checkHome(N + 'home');
+              // a 640-high phone with a three-button bar leaves the six cards about 108px tall (116 before the safe zone): small, but every
+              // part still fits and reads. Allowed down to 100 here; the layout test keeps 120 for screens without bars.
+              const low = Math.min(...qa('.card').map(c => rect(c).height));
+              if (faults.delete(N + 'home: cards too small')) ok(low >= 100 && qa('.card').every(c => rect(c).width >= 120), `${N}home: cards only ${low | 0}px tall`);
+            } else checkLayout(N + 'ticket');
+          }
+        }
+      }
+    } finally {
+      const all = [...faults]; faults = null;
+      if (all.length) throw new Error(`${all.length} faults: ` + all.slice(0, 14).join(' | ') + (all.length > 14 ? ` | and ${all.length - 14} more` : ''));
+    }
+  });
+
   // every kind of screen: phones upright and on their side, folded and open, tablets, laptops and big monitors.
   // Each size collects all its faults and reports them together.
   const SIZES = [[280, 653], [320, 568], [344, 882], [355, 640], [360, 560], [360, 800], [393, 852], [412, 883], [430, 932], [480, 1040],
