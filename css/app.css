@@ -24,8 +24,9 @@ button:disabled{cursor:default}
 button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 #app{position:fixed;inset:0;margin:0 auto;max-width:600px;display:flex;flex-direction:column;gap:var(--gap);
-  /* top and bottom: the phone's bar plus the shared gap (css/safe-zone.css, from arcade-kit) */
-  padding:var(--safe-top) max(10px,env(safe-area-inset-right)) var(--safe-bottom) max(10px,env(safe-area-inset-left))}
+  /* top and bottom: the phone's bar plus the shared gap; the sides: the larger side bar on both, so a phone on its side with the
+     camera at one end keeps the game in the middle (css/safe-zone.css, from arcade-kit) */
+  padding:var(--safe-top) max(10px,var(--safe-side)) var(--safe-bottom) max(10px,var(--safe-side))}
 
 /* header: Menu (and, on a ticket, All tickets) on the left, Sound on the right, the name in the middle */
 .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;height:40px;flex:none}
@@ -279,7 +280,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @keyframes bump{45%{transform:scale(1.16)}}
 
 /* menu sheet */
-dialog{max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:2px solid var(--gold);border-radius:16px;background:var(--rail);color:var(--ink)}
+dialog{max-width:min(560px,calc(100vw - 2 * max(12px,var(--safe-side))));max-height:calc(100dvh - 24px);padding:0;border:2px solid var(--gold);border-radius:16px;background:var(--rail);color:var(--ink)}
 /* the dark layer behind the Menu thins out to nothing at the bottom, so the page's own end, in the colour Android paints its
    navigation bar with (--nav), meets the bar without a line */
 dialog::backdrop{background:linear-gradient(#000a calc(100% - 150px),#0000)}
@@ -362,7 +363,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - 150px),#0000)}
 
 /* ===== celebration: a full-screen moment for something big, in the style of the slot's big wins =====
    rays turn in the moment's colour (--rc), coins rain for money, the title pops, the amount counts up; tap anywhere to continue */
-#cel{position:fixed;inset:0;z-index:80;display:grid;place-items:center;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;
+#cel{position:fixed;inset:0;z-index:80;display:grid;place-items:center;overflow:hidden;padding:0 var(--safe-side);cursor:pointer;-webkit-tap-highlight-color:transparent;
   background:radial-gradient(60% 50% at 50% 45%,#2a0a1ce6,#000000f2)}
 #cel[hidden]{display:none}
 /* the celebration ends in the navigation bar's colour at the very bottom: no hard line where the screen meets the bar. Coins fall into it and fade */

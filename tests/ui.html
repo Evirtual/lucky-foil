@@ -186,7 +186,9 @@ function checkHome(label) {
   eq(cards.length, 6, `${label}: six tickets`);
   for (const c of cards) ok(inside(c, view) && inside(c, g, 1), `${label}: a card leaves the screen`);
   for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) ok(!overlap(cards[i], cards[j]), `${label}: cards ${i} and ${j} overlap`);
-  ok(new Set(cards.map(c => Math.round(c.width))).size === 1 && new Set(cards.map(c => Math.round(c.height))).size === 1, `${label}: cards are not all the same size`);
+  // within a pixel: a grid track can come out 156.49 next to 156.50, which rounds apart but looks the same
+  const spread = k => Math.max(...cards.map(c => c[k])) - Math.min(...cards.map(c => c[k]));
+  ok(spread('width') <= 1 && spread('height') <= 1, `${label}: cards are not all the same size`);
   const cols = new Set(cards.map(c => Math.round(c.left))).size;
   ok(cols === 2 || (cols === 3 && vw > vh), `${label}: ${cols} columns`);
   if (!sideways()) {
@@ -784,6 +786,40 @@ function checkHome(label) {
               const low = Math.min(...qa('.card').map(c => rect(c).height));
               if (faults.delete(N + 'home: cards too small')) ok(low >= 100 && qa('.card').every(c => rect(c).width >= 120), `${N}home: cards only ${low | 0}px tall`);
             } else checkLayout(N + 'ticket');
+          }
+        }
+      }
+    } finally {
+      const all = [...faults]; faults = null;
+      if (all.length) throw new Error(`${all.length} faults: ` + all.slice(0, 14).join(' | ') + (all.length > 14 ? ` | and ${all.length - 14} more` : ''));
+    }
+  });
+
+  // a phone on its side has its camera strip at one end only (about 66px) and maybe the three buttons at the other: the game
+  // keeps the larger of the two on both sides (--safe-side in css/safe-zone.css), so it sits in the middle of the screen and
+  // nothing is under the camera. Faked like the app does it, through --safe-area-inset-*. The shop, an open ticket, the Menu.
+  await t('sideways with a camera strip: the game in the middle, nothing under the strip, on the shop, a ticket and the Menu', async () => {
+    faults = new Set();
+    try {
+      // a phone with a camera strip is long: 360x780 is the shortest such shape (a 640x360 phone has no strip, and no room for one)
+      for (const [w, h] of [[919, 412], [851, 393], [780, 360]]) for (const [L, R] of [[66, 0], [0, 66], [66, 48]]) {
+        for (const view of ['home', 'ticket']) {
+          const N = `${w}x${h} sides ${L}/${R} ${view}: `;
+          await open(w, h, fresh(), view);
+          const S = W.document.documentElement.style;
+          S.setProperty('--safe-area-inset-left', L + 'px'); S.setProperty('--safe-area-inset-right', R + 'px'); S.setProperty('--safe-area-inset-top', '0px'); S.setProperty('--safe-area-inset-bottom', '0px');
+          W.dispatchEvent(new W.Event('resize')); await sleep(60); await idle();
+          if (view === 'ticket') for (const t0 = Date.now(); !inside(rect($('ticket')), rect($('stage')), 1) && Date.now() - t0 < 3000;) await sleep(50);
+          const parts = [...$('app').children].filter(e => e.offsetParent && rect(e).width > 0).map(rect);
+          const left = Math.min(...parts.map(r => r.left)), right = w - Math.max(...parts.map(r => r.right)), side = Math.max(L, R);
+          ok(Math.abs(left - right) <= 1, `${N}${left.toFixed(1)}px on the left but ${right.toFixed(1)}px on the right`);
+          ok(left >= side - 0.5 && right >= side - 0.5, `${N}under the camera strip: ${left.toFixed(1)} / ${right.toFixed(1)} from the edges, the strip is ${side}`);
+          if (view === 'home') checkHome(N.slice(0, -2)); else checkLayout(N.slice(0, -2));
+          if (view === 'ticket' && L === 66 && R === 0) {
+            await click('rulesBtn'); await sleep(250);
+            const d = rect(W.document.querySelector('dialog[open]'));
+            ok(d.left >= side - 0.5 && w - d.right >= side - 0.5 && Math.abs(d.left - (w - d.right)) <= 1, `${N}the Menu sits ${d.left.toFixed(1)} / ${(w - d.right).toFixed(1)} from the edges`);
+            W.document.querySelector('dialog[open]').close();
           }
         }
       }
