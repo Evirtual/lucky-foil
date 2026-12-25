@@ -343,7 +343,7 @@ function checkHome(label) {
     const D = W.document, m = k => (D.querySelector(`meta[property="${k}"],meta[name="${k}"]`) || {}).content;
     for (const k of ['og:type', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:alt', 'twitter:card']) ok(m(k), 'missing ' + k);
     eq(m('og:image:width') + 'x' + m('og:image:height'), '1200x630', 'picture size in the tags'); eq(m('twitter:card'), 'summary_large_image', 'large card');
-    ok(/^https:\/\/evirtual\.github\.io\/lucky-foil\/og-image\.jpg$/.test(m('og:image')), 'full address: ' + m('og:image'));
+    ok(/^https:\/\/luckyfoil\.edgarasneverdauskas\.com\/og-image\.jpg$/.test(m('og:image')), 'full address: ' + m('og:image'));
     // the file is a JPEG (its first bytes; the local test server does not name .jpg types, GitHub Pages sends image/jpeg)
     const r = await fetch(new URL('../og-image.jpg', location.href)), bin = await r.arrayBuffer(), head = new Uint8Array(bin, 0, 3);
     ok(r.ok && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff, 'the picture is a JPEG'); ok(bin.byteLength < 120000, `the picture is small enough to load fast: ${bin.byteLength} bytes`);
