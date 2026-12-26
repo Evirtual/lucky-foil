@@ -66,18 +66,19 @@
   #app.home #brokeCtl{grid-template-columns:1fr}
 }
 
-/* narrow phones: your results table (name, spent, won, return) in slightly smaller type, so a big return still fits across */
-@media (max-width:380px){.res{font-size:11px!important}.res td:first-child small{font-size:10px}}
+/* phones: the odds' four figures two to a row; narrow phones: your results and the tickets two to a row too, so they keep their size */
+@media (max-width:480px){.tiles.four{grid-template-columns:1fr 1fr}}
+@media (max-width:359px){#resTiles,.themes.five{grid-template-columns:1fr 1fr}.mcard .tiles{gap:6px}.mcard .tile{padding:10px 3px}.res dl{grid-column:1/4}}
 
-/* the Menu on a folded phone (280 to 330 wide): the sheet uses more of the width, the tables are a size smaller,
-   and a ticket's name in your results may take two lines, so every column fits across without scrolling sideways */
+/* the Menu on a folded phone (280 to 330 wide): the sheet uses more of the width and the tables are a size smaller,
+   so every column fits across without scrolling sideways */
 @media (max-width:330px){
   dialog{max-width:calc(100vw - 2 * max(6px,var(--safe-side)))}
   .sheet{padding-left:12px;padding-right:12px;scrollbar-width:none}
   .mtabs{margin-left:-12px;margin-right:-12px;padding-left:8px;padding-right:8px}
-  .sheet table{font-size:11.5px}
+  .sheet table{font-size:12px}
   .sheet th,.sheet td{padding-left:3px;padding-right:3px}
-  .res td:first-child b{white-space:normal}
+  .seg button{padding:0 10px}.theme{font-size:13px}.mtab{font-size:12px}
 }
 
 /* big screens (large tablets, monitors): the ticket keeps its phone shape and grows with the height, up to 740px wide,

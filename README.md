@@ -30,7 +30,8 @@ is uncovered. A spot counts as uncovered once most of its foil is gone. Finish a
 switching tickets; a reload carries on with the same ticket, and spots already uncovered stay uncovered (a spot only
 partly scratched is covered again).
 
-- Menu tabs: **Play** (what you are playing and your own results per ticket: bought, spent, won, your return),
+- Menu tabs: **Play** (the current ticket, sound and scratch tool, and your own results: totals, then per ticket
+  bought, spent, won, your return),
   **Tickets** (pick one; its prize table and exact odds), **Look** (foil: silver, gold, copper, holo; scratch with a
   coin or a wide sweep), **Rules**, **More** (reset credit to 5,000.00 with a confirm step, blocked while a ticket is
   in play; the version line).

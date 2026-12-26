@@ -58,6 +58,8 @@ const key = async k => { W.document.body.dispatchEvent(new W.KeyboardEvent('keyd
 const visible = id => !$(id).classList.contains('off');
 const S = () => W.__lf.S, E = () => W.__lf.E;
 const credit = () => S().credit;
+// the labelled numbers of one part of the Menu, as "label value, label value"
+const tiles = id => [...$(id).querySelectorAll('.tile')].map(x => x.querySelector('small').textContent + ' ' + x.querySelector('b').textContent).join(', ');
 const money = c => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // open a ticket without buying it (a tap on its card buys it: tested on its own)
 const pick = async id => { if (!home()) { $('back').click(); await idle(); } W.__lf.show(id); await idle(); };
@@ -408,10 +410,11 @@ function checkHome(label) {
     for (const b of qa('.mtab')) ok(rect(b).height >= 40, `the ${b.textContent} tab is only ${rect(b).height.toFixed(0)}px tall: too small to tap`);
     const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
     eq(shown(), 'tab-play', 'opens on Play');
-    ok(/^Now playing: Cherry Trio \u00b7 1\.00 a ticket \u00b7 win up to 5,000\.00$/.test(txt('nowPlaying')), txt('nowPlaying'));
+    eq(q('#nowPlaying .mhead b').textContent, 'Cherry Trio', 'the current ticket'); eq(q('#nowPlaying .pill').textContent, 'Not bought', 'and how far it is');
+    eq(tiles('nowPlaying'), 'Price 1.00, Win up to 5,000.00, Any prize 1 in 4.45', 'its labelled numbers');
     q('#mt-play').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-tickets', 'arrow key to Tickets');
     eq(qa('.tko').length, 6, 'six tickets to pick');
-    ok(/Return to player 59\.00%/.test(txt('oddsSum')), txt('oddsSum'));
+    eq(tiles('oddsTiles'), 'Return to player 59.00%, House edge 41.00%, Any prize 1 in 4.45, Win nothing 77.50%', 'the odds in short');
     ok(/1 in 4\.45/.test(txt('oddsTable')) && /5,000\.00/.test(txt('oddsTable')), 'odds table');
     ok(/exact/.test(txt('tab-tickets')), 'labelled exact');
     q('#mt-more').click(); eq(shown(), 'tab-more', 'More');
@@ -597,7 +600,7 @@ function checkHome(label) {
       eq(S().stats[id].n, tt.tiers.length + 1, 'tickets counted');
       $('menuBtn').click(); await sleep(20); q('#mt-tickets').click();
       const s = E().stats(id);
-      ok(txt('oddsSum').includes('Return to player ' + (s.rtp * 100).toFixed(2) + '%'), 'odds tab shows this ticket: ' + txt('oddsSum'));
+      ok(tiles('oddsTiles').startsWith('Return to player ' + (s.rtp * 100).toFixed(2) + '%'), 'odds tab shows this ticket: ' + tiles('oddsTiles'));
       eq(q('.tko[aria-pressed=true]').dataset.tk, id, 'picked in the Menu');
       $('menuClose').click();
     });
@@ -745,6 +748,58 @@ function checkHome(label) {
     eq(credit(), 500000, 'reset'); ok(!$('menu').open, 'menu closed');
     ok(/Credit reset: 1,233\.56 \u2192 5,000\.00/.test(txt('msg')), txt('msg'));
     eq(S().stats.trio.n, 1, 'results kept');
+  });
+
+  await t('Menu > Play: the ticket in play, your results as tiles and a list, sound and scratch tool; every number is the saved one', async () => {
+    const st = (n, spent, won, best) => ({ n, spent, won, best });
+    await open(412, 915, fresh({ stats: { trio: st(1, 100, 0, 0), vault: st(4, 8000, 12000, 10000) } }));
+    await buyWith(-1);
+    $('menuBtn').click(); await sleep(30);
+    eq(q('#nowPlaying .pill').textContent, 'In play', 'in play'); ok(/Uncovered 0 of 9$/.test(tiles('nowPlaying')), tiles('nowPlaying'));
+    eq(tiles('resTiles'), 'Tickets bought 6, Spent 82.00, Won 120.00, Net result +38.00, Return 146.34%, Best prize 100.00', 'totals');
+    ok(/ticket in play counts as spent/.test(txt('resNote')), 'says the ticket in play is counted');
+    const row = id => q('#resList [data-r=' + id + ']');
+    eq(row('trio').querySelector('small').textContent, '2 tickets', 'plural'); eq(row('pearl').querySelector('small').textContent, 'Not bought yet', 'none');
+    eq([...row('vault').querySelectorAll('dt,dd')].map(x => x.textContent).join(' '), 'Spent 80.00 Won 120.00 Return 150.00%', 'a ticket\'s own results');
+    $('sndSwitch').click(); eq(S().mute, false, 'the switch turns the sound on'); eq($('sndSwitch').getAttribute('aria-checked'), 'true', 'and shows it'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'as the header does');
+    $('sndSwitch').click(); eq(S().mute, true, 'and off');
+    q('#tab-play .brushopt[data-brush=wide]').click(); eq(S().brush, 'wide', 'wide'); eq(qa('.brushopt[aria-pressed=true]').map(b => b.dataset.brush).join(), 'wide,wide', 'both places show it');
+    $('statsReset').click(); ok($('statsReset').disabled, 'nothing left to clear'); eq(tiles('resTiles'), 'Tickets bought 0, Spent 0.00, Won 0.00, Net result 0.00, Return \u2014, Best prize \u2014', 'cleared');
+    $('menuClose').click(); await click('reveal');
+    $('menuBtn').click(); await sleep(30);
+    eq(q('#nowPlaying .pill').textContent, 'Finished', 'finished'); ok(/Prize 0\.00$/.test(tiles('nowPlaying')), tiles('nowPlaying'));
+    $('menuClose').click();
+  });
+
+  // readable and in order at every kind of screen: type of 12px or more, controls of 40px or more, tiles in even rows, nothing cut off
+  for (const [w, h] of [[280, 653], [320, 568], [375, 812], [768, 1024], [1280, 800]]) await t(`Menu layout at ${w} x ${h}: readable type, controls big enough, tiles in even rows, sections evenly apart`, async () => {
+    const big = { n: 1234, spent: 2468000, won: 10000000, best: 10000000 };
+    await open(w, h, fresh({ credit: 123456789, theme: 'vault', stats: Object.fromEntries(ORDER.map(id => [id, big])) }), 'home');
+    $('menuBtn').click(); await sleep(50);
+    const cs = e => W.getComputedStyle(e), wide = rect(q('#menu .sheet')).width; faults = new Set();
+    try {
+      for (const tb of qa('.mtab')) {
+        tb.click(); await sleep(20);
+        const p = q('.mpanel:not([hidden])'), N = tb.textContent + ': ';
+        ok(Math.abs(rect(q('#menu .sheet')).width - wide) <= 1, N + 'the Menu changes width');
+        for (const e of p.querySelectorAll('*')) {
+          if (!e.getClientRects().length || e.closest('svg') || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
+          ok(parseFloat(cs(e).fontSize) >= 12, `${N}"${e.textContent.trim().slice(0, 24)}" is ${cs(e).fontSize}`);
+          if (e.matches('b, dd, td, small, button')) ok(e.scrollWidth <= e.clientWidth + 1 || cs(e).display === 'inline', `${N}"${e.textContent.trim().slice(0, 24)}" is cut off`);
+        }
+        for (const b of [...p.querySelectorAll('button')].filter(b => b.offsetParent)) ok(rect(b).height >= 40, `${N}"${b.textContent.trim() || b.id}" is only ${rect(b).height.toFixed(0)}px tall`);
+        for (const g of p.querySelectorAll('.tiles')) {
+          const r = [...g.children].map(rect);
+          ok(r.length && Math.max(...r.map(x => x.width)) - Math.min(...r.map(x => x.width)) <= 1, N + 'tiles of different widths');
+          for (const a of r) for (const b of r) if (Math.abs(a.top - b.top) < 4) ok(Math.abs(a.bottom - b.bottom) <= 1, N + 'tiles of one row differ in height');
+          const last = r[r.length - 1]; ok(Math.abs(last.right - rect(g).right) <= 1, N + 'the last row of tiles is not full');
+        }
+        for (const c of p.querySelectorAll('.mcard')) { const x = rect(c), k = [...c.children].map(rect); ok(cs(c).paddingLeft !== '0px' && k.every(r => r.left >= x.left + 5 && r.right <= x.right - 5), N + 'a card touches its edge'); }
+        ok(p.querySelectorAll('h3').length >= 3 && p.querySelectorAll('.mcard, .tiles').length >= 1, N + 'not laid out in sections');
+        for (const x of [...p.querySelectorAll('h3')].slice(1)) { if (!x.offsetParent || !x.previousElementSibling) continue; const gap = rect(x).top - rect(x.previousElementSibling).bottom; ok(!rect(x.previousElementSibling).height || gap >= 14 && gap <= 26, `${N}${gap.toFixed(0)}px above "${x.textContent}"`); }
+      }
+    } finally { const all = [...faults]; faults = null; if (all.length) throw new Error(all.length + ' faults: ' + all.slice(0, 12).join(' | ')); }
+    $('menuClose').click();
   });
 
   await t('Look: foil colour and scratch tool are kept', async () => {

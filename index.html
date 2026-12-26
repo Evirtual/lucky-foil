@@ -84,10 +84,18 @@
       <button class="mtab" id="mt-more" role="tab" data-tab="more" aria-controls="tab-more" aria-selected="false" tabindex="-1">More</button>
     </div>
     <section class="mpanel" id="tab-play" role="tabpanel" aria-labelledby="mt-play">
-      <p class="now" id="nowPlaying"></p>
+      <h3>Current ticket</h3>
+      <div class="mcard" id="nowPlaying"></div>
+      <h3>Quick settings</h3>
+      <div class="mcard rows">
+        <div class="srow"><div><b id="sndLab">Sound</b><small>Scratching, wins and buttons</small></div><button class="switch" id="sndSwitch" role="switch" aria-labelledby="sndLab" aria-checked="true"><i></i></button></div>
+        <div class="srow"><div><b id="brLab">Scratch with</b><small>Wide clears more in one sweep</small></div><div class="seg" role="group" aria-labelledby="brLab"><button class="brushopt" data-brush="coin" aria-pressed="true">Coin</button><button class="brushopt" data-brush="wide" aria-pressed="false">Wide</button></div></div>
+      </div>
       <h3>Your results</h3>
-      <p>What actually happened on this device, ticket by ticket. These are your own results, not the odds: they swing a lot over a few tickets.</p>
-      <table class="res" id="resTable"></table>
+      <div class="tiles" id="resTiles"></div>
+      <p class="hint" id="resNote"></p>
+      <h3>Ticket by ticket</h3>
+      <ul class="mcard rows res" id="resList"></ul>
       <button class="side" id="statsReset">Clear my results</button>
       <div class="keys">
       <h3>Keys</h3>
@@ -99,11 +107,20 @@
       <div class="themes five" role="group" aria-label="Ticket" id="tkOpts"></div>
       <p id="tkNote"></p>
       <h3 id="oddsTitle">Prizes and odds</h3>
-      <table class="odds" id="oddsTable"></table>
+      <div class="tiles four" id="oddsTiles"></div>
       <p id="oddsSum"></p>
-      <p>These figures are <b>exact</b>, not estimates: when you buy, the ticket's result is drawn from this table with a fresh random seed (your browser's <code>crypto.getRandomValues</code>), and every ticket is drawn on its own, so the odds never change with what came before. The engine tests check them with a simulation of 400,000 tickets of each kind.</p>
+      <div class="mcard tab"><table class="odds" id="oddsTable"></table></div>
+      <h3>How the draw works</h3>
+      <ul class="points">
+        <li>These figures are <b>exact</b>, not estimates: when you buy, the ticket's result is drawn from this table.</li>
+        <li>Each draw uses a fresh random seed from your browser (<code>crypto.getRandomValues</code>).</li>
+        <li>Every ticket is drawn on its own, so the odds never change with what came before.</li>
+        <li>The engine tests check them with a simulation of 400,000 tickets of each kind.</li>
+      </ul>
     </section>
     <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look" hidden>
+      <h3>Preview</h3>
+      <div class="mcard look" id="lookPrev"></div>
       <h3>Scratch foil</h3>
       <div class="themes" role="group" aria-label="Scratch foil">
         <button class="theme foilopt" data-foil="silver" aria-pressed="true"><i></i>Silver</button>
@@ -111,6 +128,7 @@
         <button class="theme foilopt" data-foil="copper" aria-pressed="false"><i></i>Copper</button>
         <button class="theme foilopt" data-foil="holo" aria-pressed="false"><i></i>Holo</button>
       </div>
+      <p class="hint" id="foilNote"></p>
       <h3>Scratch with</h3>
       <div class="themes two" role="group" aria-label="Scratch with">
         <button class="theme brushopt" data-brush="coin" aria-pressed="true"><b>&#9679;</b>Coin<small>the edge of a coin</small></button>
@@ -118,19 +136,25 @@
       </div>
     </section>
     <section class="mpanel" id="tab-rules" role="tabpanel" aria-labelledby="mt-rules" hidden>
-      <h3>How it works</h3>
-      <ul>
-        <li>Pick a ticket, press <b>Buy</b>, then scratch the foil with your finger or mouse, or press <b>Reveal all</b>.</li>
-        <li>The result is decided the moment you buy, like a printed paper ticket: scratching only uncovers it, and the order you scratch in changes nothing.</li>
-        <li>One sheet of foil covers the whole play area: scratch anywhere. A spot counts as uncovered once most of the foil over it is gone; it then clears completely, and when the last spot is uncovered the rest of the foil falls away.</li>
-        <li>Your prize goes to your credit when the whole ticket is uncovered. Winning spots light up.</li>
-        <li>Finish a ticket before buying the next one or switching tickets.</li>
+      <h3>How to play</h3>
+      <ol class="mcard steps">
+        <li><b>Buy</b><span>Pick a ticket and press Buy. Its result is decided at that moment, like a printed paper ticket.</span></li>
+        <li><b>Scratch</b><span>Rub the foil anywhere with your finger or mouse, or press Reveal all. The order changes nothing.</span></li>
+        <li><b>Win</b><span>Winning spots light up, and your prize goes to your credit when the whole ticket is uncovered.</span></li>
+      </ol>
+      <h3>Good to know</h3>
+      <ul class="points">
+        <li>A spot counts as uncovered once most of the foil over it is gone; it then clears completely.</li>
+        <li>When the last spot is uncovered, the rest of the foil falls away.</li>
         <li>Every prize on a ticket is added up: one ticket can win in more than one place.</li>
+        <li>Finish a ticket before buying the next one or switching tickets.</li>
       </ul>
+      <h3>The six tickets</h3>
       <div id="rulesList"></div>
     </section>
     <section class="mpanel" id="tab-more" role="tabpanel" aria-labelledby="mt-more" hidden>
       <h3>Credit</h3>
+      <div class="tiles two" id="credTiles"></div>
       <p id="credNote"></p>
       <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
       <div id="credConfirm" hidden>
@@ -138,7 +162,16 @@
         <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
       </div>
       <h3>Free play</h3>
-      <p>Credits are free, have no cash value and can't be bought or paid out. Nothing here is a real lottery. Your credit, your ticket in play and your results are kept on this device only; a reload carries on with the same ticket (spots already uncovered stay&nbsp;uncovered).</p>
+      <ul class="points">
+        <li>Credits are free, have no cash value and can't be bought or paid out.</li>
+        <li>Nothing here is a real lottery.</li>
+      </ul>
+      <h3>Saved on this device</h3>
+      <ul class="points">
+        <li>Your credit, your ticket in play and your results are kept on this device only.</li>
+        <li>A reload carries on with the same ticket, and spots already uncovered stay&nbsp;uncovered.</li>
+      </ul>
+      <h3>About</h3>
       <p>Sounds by Kenney (kenney.nl), CC0. Scratch sound made in your browser.</p>
       <p class="ver appname">Lucky Foil</p><p class="ver" id="ver"></p>
     </section>

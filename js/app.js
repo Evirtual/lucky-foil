@@ -673,38 +673,61 @@ function renderMute() {
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18.3 6.5a7.5 7.5 0 010 11"/></svg>';
   $('muteBtn').setAttribute('aria-label', S.mute ? 'Sound off' : 'Sound on');
   $('muteBtn').title = (S.mute ? 'Sound off' : 'Sound on') + ' (M)';
+  $('sndSwitch').setAttribute('aria-checked', String(!S.mute));
 }
 
 // ---------- menu ----------
+// a labelled number: the value big, its name under it
+const tile = (label, value, tone = '') => `<div class="tile"><b${tone ? ` class="${tone}"` : ''}>${value}</b><small>${label}</small></div>`;
+const tickets = n => `${n.toLocaleString('en-US')} ${n === 1 ? 'ticket' : 'tickets'}`;
+const badge = id => `<em class="tic" data-t="${id}" aria-hidden="true">${ICON[id]}</em>`;
+// amounts too long for their tile get smaller type; only a tab on screen can be measured
+const fitTiles = () => { if ($('menu').open) document.querySelectorAll('.mpanel:not([hidden]) .tile b, .mpanel:not([hidden]) dd').forEach(fitVal); };
 function renderMenu(confirming = false) {
-  const t = T(), live = inPlay();
-  // each part kept whole, so a narrow Menu breaks the line between parts, never leaving an amount alone
-  $('nowPlaying').innerHTML = `Now playing: <span class="nw">${t.name}</span> \u00b7 <span class="nw">${fmt(t.price)} a ticket</span> \u00b7 <span class="nw">win up to ${fmt(t.top)}</span>` + (live ? ' \u00b7 <span class="nw">ticket in play</span>' : '');
+  const t = T(), live = inPlay(), tk = shown(), s = E.stats(t.id);
+  // the ticket picked now, and how far it is
+  const open = tk ? tk.open.filter(Boolean).length : 0;
+  $('nowPlaying').innerHTML = `<div class="mhead">${badge(t.id)}<div><b>${t.name}</b><small>${t.short}</small></div><span class="pill${live ? ' on' : ''}">${live ? 'In play' : tk ? 'Finished' : 'Not bought'}</span></div><p>${t.rule}</p>`
+    + '<div class="tiles">' + tile('Price', fmt(t.price)) + tile('Win up to', fmt(t.top))
+    + (live ? tile('Uncovered', `${open} of ${tk.open.length}`) : tk ? tile('Prize', fmt(tk.prize), tk.prize ? 'pos' : '') : tile('Any prize', `1 in ${oneIn(s.oneIn)}`)) + '</div>';
   // your results
-  let n = 0, sp = 0, won = 0;
-  const rows = E.ORDER.map(id => {
-    const x = S.stats[id]; n += x.n; sp += x.spent; won += x.won;
-    return `<tr><td><b>${E.T[id].name}</b><small>${x.n} bought</small></td><td>${fmt(x.spent)}</td><td class="${x.won ? 'pos' : ''}">${fmt(x.won)}</td><td>${x.spent ? pctRes(x.won / x.spent) : '\u2014'}</td></tr>`;
-  });
-  $('resTable').innerHTML = '<tr><th>Ticket</th><th>Spent</th><th>Won</th><th>Return</th></tr>' + rows.join('')
-    + `<tr class="tot"><td><b>All</b><small>${n} bought</small></td><td>${fmt(sp)}</td><td>${fmt(won)}</td><td>${sp ? pctRes(won / sp) : '\u2014'}</td></tr>`;
+  let n = 0, sp = 0, won = 0, best = 0;
+  $('resList').innerHTML = E.ORDER.map(id => {
+    const x = S.stats[id]; n += x.n; sp += x.spent; won += x.won; best = Math.max(best, x.best);
+    return `<li data-r="${id}">${badge(id)}<b>${E.T[id].name}</b><small>${x.n ? tickets(x.n) : 'Not bought yet'}</small>`
+      + (x.n || x.won ? `<dl><div><dt>Spent</dt><dd>${fmt(x.spent)}</dd></div><div><dt>Won</dt><dd class="${x.won ? 'pos' : ''}">${fmt(x.won)}</dd></div><div><dt>Return</dt><dd>${x.spent ? pctRes(x.won / x.spent) : '\u2014'}</dd></div></dl>` : '') + '</li>';
+  }).join('');
+  const net = won - sp;
+  $('resTiles').innerHTML = tile(n === 1 ? 'Ticket bought' : 'Tickets bought', n.toLocaleString('en-US')) + tile('Spent', fmt(sp)) + tile('Won', fmt(won), won ? 'pos' : '')
+    + tile('Net result', (net > 0 ? '+' : net < 0 ? '\u2212' : '') + fmt(Math.abs(net)), net > 0 ? 'pos' : '') + tile('Return', sp ? pctRes(won / sp) : '\u2014') + tile('Best prize', best ? fmt(best) : '\u2014');
+  $('resNote').textContent = (live ? 'The ticket in play counts as spent; its prize is added when it is uncovered. ' : '') + 'These are your own results on this device, not the odds: they swing a lot over a few tickets.';
+  $('statsReset').disabled = !n && !won;
   // tickets and odds
   document.querySelectorAll('.tko').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tk === S.theme)); b.disabled = live && b.dataset.tk !== S.tk.theme; });
   $('tkNote').textContent = live ? `Finish the ${E.T[S.tk.theme].name} ticket in play first to switch tickets.` : `${t.name}: ${t.short.toLowerCase()}. ${t.rule}`;
-  const s = E.stats(t.id);
   $('oddsTitle').textContent = `${t.name} prizes and odds`;
   $('oddsTable').innerHTML = '<tr><th>Prize</th><th>Odds</th><th>Chance</th></tr>'
     + [...s.rows].reverse().map(r => `<tr><td>${fmt(r.prize)}</td><td>1 in ${oneIn(r.oneIn)}</td><td>${(r.p * 100).toFixed(4)}%</td></tr>`).join('')
     + `<tr class="tot"><td>Any prize</td><td>1 in ${oneIn(s.oneIn)}</td><td>${(s.pWin * 100).toFixed(2)}%</td></tr>`;
-  $('oddsSum').innerHTML = `<b>Return to player ${pct(s.rtp)}</b>: on average ${fmt(Math.round(s.rtp * t.price))} of every ${fmt(t.price)} spent comes back as prizes; the other ${pct(1 - s.rtp)} is the house edge. ${pct(1 - s.pWin)} of tickets win nothing.`;
+  $('oddsTiles').innerHTML = tile('Return to player', pct(s.rtp)) + tile('House edge', pct(1 - s.rtp)) + tile('Any prize', `1 in ${oneIn(s.oneIn)}`) + tile('Win nothing', pct(1 - s.pWin));
+  $('oddsSum').textContent = `On average ${fmt(Math.round(s.rtp * t.price))} of every ${fmt(t.price)} spent comes back as prizes.`;
   // credit
   $('credReset').hidden = confirming; $('credConfirm').hidden = !confirming;
   $('credReset').disabled = live || busy;
   $('credNote').textContent = live ? `Finish the ticket in play first: its ${fmt(S.tk.price)} is already spent.`
-    : `You have ${fmt(S.credit)}. Credits are free; resetting sets yours to ${fmt(START)}. Your results stay as they are.`;
+    : 'Resetting is free, and your results stay as they are.';
+  $('credTiles').innerHTML = tile('Your credit', fmt(S.credit)) + tile('After a reset', fmt(START));
   $('credAsk').textContent = `Set your credit from ${fmt(S.credit)} to ${fmt(START)}?`;
   document.querySelectorAll('.foilopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.foil === S.foil)));
   document.querySelectorAll('.brushopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.brush === S.brush)));
+  // the preview: this ticket's paper under the chosen foil, one stroke rubbed off, as wide against it as on a ticket (brushW)
+  $('lookPrev').innerHTML = `<svg viewBox="0 0 320 150" data-t="${t.id}" role="img" aria-label="${S.foil} foil, scratched with ${S.brush === 'wide' ? 'the wide sweep' : 'a coin'}">
+    <defs><linearGradient id="pvF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--fo1)"/><stop offset=".3" style="stop-color:var(--fo2)"/><stop offset=".5" style="stop-color:var(--fo3)"/><stop offset=".75" style="stop-color:var(--fo2)"/><stop offset="1" style="stop-color:var(--fo4)"/></linearGradient>
+    <mask id="pvM"><rect width="320" height="150" fill="#fff"/><path d="M34 108L96 42L132 108L194 42L230 108L286 42" fill="none" stroke="#000" stroke-width="${320 * (S.brush === 'wide' ? .13 : .075)}" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
+    <rect width="320" height="150" fill="#fbf3e2"/><g font-size="38" text-anchor="middle">${[52, 124, 196, 268].map(x => `<text x="${x}" y="89">${ICON[t.id]}</text>`).join('')}</g>
+    <rect width="320" height="150" fill="url(#pvF)" mask="url(#pvM)"/></svg>`;
+  $('foilNote').textContent = live ? 'A new foil shows from your next ticket: the one in play keeps its own.' : '';
+  fitTiles();
 }
 function buildStatic() {
   $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
@@ -720,7 +743,8 @@ function buildStatic() {
       duel: 'Card order from low to high: 2, 3 \u2026 10, J, Q, K, A. Suits do not matter. Six of your cards against one dealer card.',
       vault: 'Twelve spots and the vault box. Keys open the vault only when there are three of them; a ticket never shows more than three.',
     }[id];
-    return `<h4>${ICON[id]} ${t.name} \u00b7 ${fmt(t.price)}</h4><p>${t.rule} ${extra}</p><p>Top prize ${fmt(t.top)} \u00b7 any prize 1 in ${oneIn(s.oneIn)} \u00b7 return to player ${pct(s.rtp)} (exact).</p>`;
+    return `<div class="mcard rule"><div class="mhead">${badge(id)}<div><b>${t.name}</b><small>${fmt(t.price)} a ticket</small></div></div><p>${t.rule} ${extra}</p>`
+      + `<div class="tiles">${tile('Top prize', fmt(t.top))}${tile('Any prize', '1 in ' + oneIn(s.oneIn))}${tile('Return to player', pct(s.rtp))}</div></div>`;
   }).join('');
 }
 const mtabs = [...document.querySelectorAll('.mtab')];
@@ -728,6 +752,7 @@ function showTab(id, focus) {
   for (const b of mtabs) { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
   document.querySelectorAll('.mpanel').forEach(p => { p.hidden = p.id !== 'tab-' + id; });
   $('menu').querySelector('.sheet').scrollTop = 0;
+  fitTiles();
 }
 mtabs.forEach((b, i) => {
   b.addEventListener('click', () => showTab(b.dataset.tab));
@@ -762,14 +787,14 @@ document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', 
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
 document.addEventListener('contextmenu', e => e.preventDefault());
 const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
-$('muteBtn').onclick = toggleMute;
+$('muteBtn').onclick = $('sndSwitch').onclick = toggleMute;
 // while the Menu is open the status bar takes the colour of the page's top under the dark layer, and gets its own back after
 const MENU_TOP = (() => { const c = (document.querySelector('meta[name=theme-color]')?.content || '#33265a').slice(1); return '#' + [0, 2, 4].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join(''); })();
 // put back as soon as it closes, whichever way (button, tap outside, Esc): the open attribute goes, which an observer sees at once
 new MutationObserver(() => { if (!$('menu').open) { statusBar(THEME_COLOR); document.documentElement.classList.remove('menufull'); } }).observe($('menu'), { attributes: true, attributeFilter: ['open'] });
 // on an upright phone the Menu fills the screen (css/fit.css), so the status bar takes the Menu's own top colour
 const MENU_FULL = matchMedia('(max-width:600px) and (orientation:portrait)');
-const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); document.documentElement.classList.toggle('menufull', MENU_FULL.matches); statusBar(MENU_FULL.matches ? getComputedStyle(document.documentElement).getPropertyValue('--rail').trim() : MENU_TOP); };
+const openMenu = tab => { renderMenu(); showTab(tab); $('menu').showModal(); fitTiles(); document.documentElement.classList.toggle('menufull', MENU_FULL.matches); statusBar(MENU_FULL.matches ? getComputedStyle(document.documentElement).getPropertyValue('--rail').trim() : MENU_TOP); };
 $('menuBtn').onclick = () => openMenu('play');
 // ? opens the Menu straight at the rules
 $('rulesBtn').onclick = () => openMenu('rules');
@@ -789,7 +814,7 @@ addEventListener('keydown', e => {
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
   if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg('Scratch or reveal this ticket first', ''); }
 });
-const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); });
+const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); fitTiles(); });
 ro.observe($('stage')); ro.observe($('grid'));
 
 // ---------- celebration: a full-screen moment for something big, in the style of the slot's big wins ----------
