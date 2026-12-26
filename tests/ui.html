@@ -771,6 +771,22 @@ function checkHome(label) {
     $('menuClose').click();
   });
 
+  await t('More: the Android test app can be downloaded on the web, and is not offered inside the app itself', async () => {
+    await open(375, 812, fresh());
+    $('menuBtn').click(); await sleep(20); q('#mt-more').click();
+    const a = $('apk');
+    ok(a.getClientRects().length && rect(a).height >= 40, 'the download shows on the web, big enough to tap');
+    eq(a.href, 'https://arcade.edgarasneverdauskas.com/apk/lucky-foil.apk', 'the link'); ok(a.hasAttribute('download'), 'as a download');
+    eq(a.textContent.replace(/\s+/g, ' ').trim(), 'Download the test app (about 4 MB)', 'the label');
+    ok(/test build/.test(txt('getApp')), 'says it is a test build');
+    $('menuClose').click();
+    W.Capacitor = {};                                   // what the Android app has
+    $('menuBtn').click(); await sleep(20); q('#mt-more').click();
+    ok(!a.getClientRects().length && !$('getApp').getClientRects().length, 'hidden inside the app, heading and all');
+    ok($('credReset').getClientRects().length, 'the rest of More is still there');
+    $('menuClose').click();
+  });
+
   // readable and in order at every kind of screen: type of 12px or more, controls of 40px or more, tiles in even rows, nothing cut off
   for (const [w, h] of [[280, 653], [320, 568], [375, 812], [768, 1024], [1280, 800]]) await t(`Menu layout at ${w} x ${h}: readable type, controls big enough, tiles in even rows, sections evenly apart`, async () => {
     const big = { n: 1234, spent: 2468000, won: 10000000, best: 10000000 };
@@ -787,7 +803,7 @@ function checkHome(label) {
           ok(parseFloat(cs(e).fontSize) >= 12, `${N}"${e.textContent.trim().slice(0, 24)}" is ${cs(e).fontSize}`);
           if (e.matches('b, dd, td, small, button')) ok(e.scrollWidth <= e.clientWidth + 1 || cs(e).display === 'inline', `${N}"${e.textContent.trim().slice(0, 24)}" is cut off`);
         }
-        for (const b of [...p.querySelectorAll('button')].filter(b => b.offsetParent)) ok(rect(b).height >= 40, `${N}"${b.textContent.trim() || b.id}" is only ${rect(b).height.toFixed(0)}px tall`);
+        for (const b of [...p.querySelectorAll('button, a')].filter(b => b.offsetParent)) ok(rect(b).height >= 40, `${N}"${b.textContent.trim() || b.id}" is only ${rect(b).height.toFixed(0)}px tall`);
         for (const g of p.querySelectorAll('.tiles')) {
           const r = [...g.children].map(rect);
           ok(r.length && Math.max(...r.map(x => x.width)) - Math.min(...r.map(x => x.width)) <= 1, N + 'tiles of different widths');

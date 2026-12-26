@@ -711,6 +711,8 @@ function renderMenu(confirming = false) {
     + `<tr class="tot"><td>Any prize</td><td>1 in ${oneIn(s.oneIn)}</td><td>${(s.pWin * 100).toFixed(2)}%</td></tr>`;
   $('oddsTiles').innerHTML = tile('Return to player', pct(s.rtp)) + tile('House edge', pct(1 - s.rtp)) + tile('Any prize', `1 in ${oneIn(s.oneIn)}`) + tile('Win nothing', pct(1 - s.pWin));
   $('oddsSum').textContent = `On average ${fmt(Math.round(s.rtp * t.price))} of every ${fmt(t.price)} spent comes back as prizes.`;
+  // the Android app is offered on the web only: inside the app you have it already
+  $('getApp').hidden = !!window.Capacitor;
   // credit
   $('credReset').hidden = confirming; $('credConfirm').hidden = !confirming;
   $('credReset').disabled = live || busy;
