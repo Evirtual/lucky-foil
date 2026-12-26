@@ -728,7 +728,7 @@ function renderMenu(confirming = false) {
     <mask id="pvM"><rect width="320" height="150" fill="#fff"/><path d="M34 108L96 42L132 108L194 42L230 108L286 42" fill="none" stroke="#000" stroke-width="${320 * (S.brush === 'wide' ? .13 : .075)}" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
     <rect width="320" height="150" fill="#fbf3e2"/><g font-size="38" text-anchor="middle">${[52, 124, 196, 268].map(x => `<text x="${x}" y="89">${ICON[t.id]}</text>`).join('')}</g>
     <rect width="320" height="150" fill="url(#pvF)" mask="url(#pvM)"/></svg>`;
-  $('foilNote').textContent = live ? 'A new foil shows from your next ticket: the one in play keeps its own.' : '';
+  $('foilNote').textContent = live ? 'A new foil starts with your next ticket. The one in play changes too if you reload the page or turn the screen.' : '';
   fitTiles();
 }
 function buildStatic() {
