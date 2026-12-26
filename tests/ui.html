@@ -771,6 +771,30 @@ function checkHome(label) {
     $('menuClose').click();
   });
 
+  await t('the Menu never gives away a win: nothing of the prize shows until the whole ticket is uncovered', async () => {
+    await open(412, 915, fresh());
+    await buyWith(E().T.trio.tiers.findIndex(r => r.prize === 1000));   // a winner: 10.00
+    eq(S().tk.prize, 1000, 'the ticket in play is a winner');
+    const look = async n => {
+      $('menuBtn').click(); await sleep(20);
+      eq(q('#nowPlaying .pill').textContent, 'In play', n + ' open: in play');
+      eq(tiles('nowPlaying'), `Price 1.00, Win up to 5,000.00, Uncovered ${n} of 9`, n + ' open: the card');
+      eq(tiles('resTiles'), 'Tickets bought 1, Spent 1.00, Won 0.00, Net result \u22121.00, Return 0.00%, Best prize \u2014', n + ' open: your results');
+      eq([...q('#resList [data-r=trio]').querySelectorAll('dd')].map(x => x.textContent).join(), '1.00,0.00,0.00%', n + ' open: ticket by ticket');
+      ok(!q('#tab-play .pos'), n + ' open: no amount in the colour of a win');
+      ok(!/10\.00/.test(txt('tab-play')), n + ' open: the prize is nowhere on the tab');
+      $('menuClose').click();
+    };
+    await look(0);
+    for (let i = 0; i < 8; i++) await scratch(i);
+    eq(S().tk.open.filter(Boolean).length, 8, 'all but one spot uncovered'); ok(!S().tk.paid, 'not finished');
+    await look(8);
+    await click('reveal');
+    $('menuBtn').click(); await sleep(20);
+    eq(q('#nowPlaying .pill').textContent, 'Finished', 'uncovered: finished'); ok(/Prize 10\.00$/.test(tiles('nowPlaying')) && /Won 10\.00/.test(tiles('resTiles')), 'and now the prize shows');
+    $('menuClose').click();
+  });
+
   await t('More: the Android test app can be downloaded on the web, and is not offered inside the app itself', async () => {
     await open(375, 812, fresh());
     $('menuBtn').click(); await sleep(20); q('#mt-more').click();
