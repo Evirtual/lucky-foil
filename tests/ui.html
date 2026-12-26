@@ -779,7 +779,7 @@ function checkHome(label) {
       $('menuBtn').click(); await sleep(20);
       eq(q('#nowPlaying .pill').textContent, 'In play', n + ' open: in play');
       eq(tiles('nowPlaying'), `Price 1.00, Win up to 5,000.00, Uncovered ${n} of 9`, n + ' open: the card');
-      eq(tiles('resTiles'), 'Tickets bought 1, Spent 1.00, Won 0.00, Net result \u22121.00, Return 0.00%, Best prize \u2014', n + ' open: your results');
+      eq(tiles('resTiles'), 'Ticket bought 1, Spent 1.00, Won 0.00, Net result \u22121.00, Return 0.00%, Best prize \u2014', n + ' open: your results');
       eq([...q('#resList [data-r=trio]').querySelectorAll('dd')].map(x => x.textContent).join(), '1.00,0.00,0.00%', n + ' open: ticket by ticket');
       ok(!q('#tab-play .pos'), n + ' open: no amount in the colour of a win');
       ok(!/10\.00/.test(txt('tab-play')), n + ' open: the prize is nowhere on the tab');
