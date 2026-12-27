@@ -750,6 +750,23 @@ function checkHome(label) {
     eq(S().stats.trio.n, 1, 'results kept');
   });
 
+  // what moves in the shop while nobody touches it. Every moving thing is a layer slid by the graphics chip, with one round clip at most around it
+  const moving = () => W.document.getAnimations().filter(a => a.effect.getComputedTiming().iterations === Infinity && a.playState === 'running' && a.effect.target.getClientRects().length);
+  await t('the shop at rest is cheap to draw: only slides, one round clip around the light, none on a grey ticket, all still behind the Menu and on a ticket', async () => {
+    await open(1280, 800, fresh({ credit: 450 }), 'home'); W.__lf.fast = false; await sleep(50);
+    const all = moving(), light = a => a.effect.pseudoElement === '::after';
+    eq(all.filter(a => !light(a)).length, 6, 'six tickets float'); eq(all.filter(light).length, 3, 'light only on the three you can afford');
+    for (const a of all) for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) ok(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate'].includes(p), a.animationName + ' animates ' + p);
+    for (const c of qa('.card')) {
+      eq(W.getComputedStyle(c).overflow, 'visible', c.dataset.t + ': a second round clip around the light');
+      for (const e of c.children) { const r = rect(e), o = rect(c); ok(r.left >= o.left && r.right <= o.right + .5 && r.top >= o.top && r.bottom <= o.bottom + .5, c.dataset.t + ': ' + e.className + ' reaches past the ticket'); }
+    }
+    $('menuBtn').click(); await sleep(50); eq(moving().length, 0, 'still behind the Menu');
+    $('menuClose').click(); await sleep(50); eq(moving().length, 9, 'and moving again after it');
+    W.__lf.show('trio'); await sleep(50); eq(moving().filter(a => a.effect.target.closest('#home')).length, 0, 'the shop stops while a ticket is open');
+    W.__lf.fast = true;
+  });
+
   await t('Menu > Play: the ticket in play, your results as tiles and a list, sound and scratch tool; every number is the saved one', async () => {
     const st = (n, spent, won, best) => ({ n, spent, won, best });
     await open(412, 915, fresh({ stats: { trio: st(1, 100, 0, 0), vault: st(4, 8000, 12000, 10000) } }));

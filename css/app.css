@@ -48,8 +48,10 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 #app.home #stage{display:none}
 #app.home:not(.broke) #controls{display:none}
 #grid{display:grid;grid-template:repeat(3,1fr)/repeat(2,1fr);gap:12px;width:100%;max-width:520px;height:100%;margin:0 auto}
+/* no overflow:hidden on the card: two round clips, one in the other, around the moving light cost an extra drawing pass a ticket
+   on every frame. Nothing in a card reaches past its edge, and the silver bar still clips its own light. */
 .card{--k:1;position:relative;container-type:size;min-height:0;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
-  padding:7% 6% 6%;color:#fff;overflow:hidden;text-align:center;
+  padding:7% 6% 6%;color:#fff;text-align:center;
   background:var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
   box-shadow:inset 0 0 0 3px var(--c2),inset 0 0 0 4.5px #ffe39acc,0 8px 18px #0009;
   animation:cfloat 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * -.6s);transition:transform .15s,filter .2s}
@@ -71,10 +73,14 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   animation:sheenC 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * .45s)}
 @keyframes sheenC{0%{transform:translateX(-78%)}45%,100%{transform:translateX(18%)}}
 .card.short{filter:saturate(.45) brightness(.7)}
+/* no light on a ticket you cannot afford: then its grey is part of its still picture, not worked out again for every frame */
+.card.short .cf::after{display:none}
 .card.short .cw b{color:#ffb0b0}
 #grid.enter .card{animation:cin .42s cubic-bezier(.2,.8,.3,1.2) backwards,cfloat 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * 55ms),calc(var(--i) * -.6s)}
 @keyframes cin{from{transform:translateY(24px) scale(.86);opacity:0}}
 @media (min-width:700px) and (orientation:landscape){#grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none}}
+/* the page behind the open Menu stands still */
+body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu[open]) #app *::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){.card,.cf::after,#grid.enter .card{animation:none}.cf::after{display:none}}
 
 /* the ticket: a fixed shape scaled to the space; every size inside follows --tw, its width */
