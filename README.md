@@ -34,7 +34,7 @@ partly scratched is covered again).
   bought, spent, won, your return),
   **Tickets** (pick one; its prize table and exact odds), **Look** (foil: silver, gold, copper, holo; scratch with a
   coin or a wide sweep), **Rules**, **More** (reset credit to 5,000.00 with a confirm step, blocked while a ticket is
-  in play; the Android test app to download, on the web only; the version line).
+  in play; the Android test app to download, on the web only). The game's version is at the end of every tab.
 - The back button or gesture goes one step back, like the header's arrow: out of a big win or the Menu, then from a
   ticket to the shop, then out of the game. A ticket in play stays.
 - Keys: Space or Enter buy, R reveal all, 1 to 5 pick a ticket, M sound.
@@ -70,5 +70,5 @@ Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit), 
 
 Deploys: every push to main runs the engine tests and the UI tests in headless Chromium on GitHub Actions. Only if they
 all pass is the commit published to GitHub Pages. The deploy stamps the commit id into `sw.js` (so installed copies
-update) and writes `version.json`, shown at the bottom of the Menu's More tab. After adding or removing a sound, image,
+update) and writes `version.json`, shown at the end of every Menu tab. After adding or removing a sound, image,
 script or stylesheet, run `npm run precache` to refresh `precache.json`; CI fails if it is out of date.

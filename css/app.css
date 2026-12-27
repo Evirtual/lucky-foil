@@ -385,7 +385,9 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .sheet th{white-space:normal}
 .sheet tr.tot td{font-weight:700;border-bottom:0}
 .sheet .pos{color:var(--win)}
-.sheet .ver{margin-top:14px;font-size:13px}
+/* the name and version, small, at the end of every tab */
+.mver{margin-top:22px;padding-top:12px;border-top:1px solid #ffffff14;text-align:center;font-size:13px;line-height:1.4;color:var(--dim)}
+.mver b,.mver span{display:block}.mver b{font-weight:600;color:var(--ink)}
 .mtabs{position:sticky;top:-18px;z-index:2;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 -20px 8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid #f5c45133}
 .mtab{height:40px;border-radius:10px;font:600 13px/1 Rubik;color:var(--dim);border:1px solid transparent}
 .mtab[aria-selected=true]{color:var(--gold2);background:var(--deep);border-color:#f5c45188}
@@ -420,7 +422,6 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .nw{white-space:nowrap}
 /* the right side is as wide as Menu + Back on the left, so the title sits in the middle of the screen */
 .top{grid-template-columns:1fr auto 1fr}.top>:last-child{justify-self:end}
-.appname{font-weight:600}.sheet .ver.appname+.ver{margin-top:2px}
 /* the title alone, as big as the room between the header buttons allows (at least 14px of space on each side), up to 24px */
 .top{container-type:inline-size}.brand{font-size:clamp(14px,calc((100cqw - 224px) / 6.77),24px)}
 /* the right side mirrors the left: Rules and Sound against Menu and Back; where there is no Back there is no Rules either, one button each side */

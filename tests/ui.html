@@ -406,7 +406,7 @@ function checkHome(label) {
     await open(412, 883);
   });
 
-  await t('Menu: tabs Play, Tickets, Look, Rules, More; arrow keys; exact odds; version line at the bottom of More', async () => {
+  await t('Menu: tabs Play, Tickets, Look, Rules, More; arrow keys; exact odds; the version text', async () => {
     $('menuBtn').click(); await sleep(30);
     eq(qa('.mtab').map(b => b.textContent).join(), 'Play,Tickets,Look,Rules,More', 'tabs');
     for (const b of qa('.mtab')) ok(rect(b).height >= 40, `the ${b.textContent} tab is only ${rect(b).height.toFixed(0)}px tall: too small to tap`);
@@ -420,8 +420,7 @@ function checkHome(label) {
     ok(/1 in 4\.45/.test(txt('oddsTable')) && /5,000\.00/.test(txt('oddsTable')), 'odds table');
     ok(/exact/.test(txt('tab-tickets')), 'labelled exact');
     q('#mt-more').click(); eq(shown(), 'tab-more', 'More');
-    const more = q('#tab-more'), ver = $('ver');
-    ok(more.lastElementChild === ver, 'version line is last in More');
+    const ver = $('ver');
     await sleep(150);
     ok(/^Version/.test(ver.textContent), 'version text: ' + ver.textContent);
     $('menuClose').click();
@@ -834,6 +833,23 @@ function checkHome(label) {
     await back(); ok(home() && !calls.length, 'then the shop');
     eq(W.history.length, len, 'nothing in the history'); eq(W.history.state?.lf || 0, 0, 'no step there either');
     await back(); eq(calls.join(), 'App.minimizeApp', 'from the shop, back leaves the app, once');
+  });
+
+  for (const [w, h] of [[280, 653], [375, 812], [812, 375], [1280, 800]]) await t(`the version at the end of every Menu tab at ${w} x ${h}: small, centred, readable, over nothing`, async () => {
+    await open(w, h, fresh()); $('menuBtn').click(); await sleep(150);
+    const sh = q('#menu .sheet'), f = q('.mver'), ver = $('ver');
+    for (const tb of qa('.mtab')) {
+      tb.click(); await sleep(20); const N = tb.textContent + ': ', p = q('.mpanel:not([hidden])');
+      sh.scrollTop = 1e6; const r = rect(f), s = rect(sh), pr = rect(p);
+      ok(ver.getClientRects().length && /^Version/.test(ver.textContent) && /^Lucky Foil/.test(f.textContent), N + 'no version: ' + f.textContent);
+      ok(r.top >= pr.bottom && r.top - pr.bottom <= 30, N + 'not right under the tab');
+      ok(r.bottom <= s.bottom && r.bottom <= h && r.left >= s.left && r.right <= s.right, N + 'not in view at the end');
+      ok(r.top >= rect(q('.mtabs')).bottom, N + 'under the tabs');
+      ok(sh.lastElementChild === f, N + 'something comes after it');
+      const g = W.document.createRange(); g.selectNodeContents(ver); const x = g.getBoundingClientRect(); ok(Math.abs((x.left + x.right) - (pr.left + pr.right)) <= 3, N + 'not centred');
+      const px = parseFloat(W.getComputedStyle(ver).fontSize); ok(px >= 12 && px <= 14 && ver.scrollWidth <= ver.clientWidth + 1, N + 'size ' + px);
+    }
+    $('menuClose').click();
   });
 
   await t('Menu > Play: the ticket in play, your results as tiles and a list, sound and scratch tool; every number is the saved one', async () => {
