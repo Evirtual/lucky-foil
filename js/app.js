@@ -827,11 +827,12 @@ cel.id = 'cel'; cel.hidden = true;
 cel.setAttribute('role', 'dialog'); cel.setAttribute('aria-modal', 'true'); cel.setAttribute('aria-labelledby', 'celTitle'); cel.setAttribute('aria-describedby', 'celLine celAmt celSub');
 cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><div class="art" aria-hidden="true"></div><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
 document.body.append(cel);
+cel.addEventListener('cancel', () => celShut?.());        // the app's back button (app/native.js)
 // the phone's status bar takes the colour at the very top of the screen: the page's, or, while a big win covers it,
 // the celebration's top edge (95% black over the page), so the two read as one
 const THEME_COLOR = document.querySelector('meta[name=theme-color]')?.content || '#33265a', CEL_TOP = '#030205';
 const statusBar = c => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
-let coverT = 0;
+let coverT = 0, celShut = null;   // celShut closes the win on screen at once
 function celebrate(o) {
   const q = s => cel.querySelector(s), amt = q('#celAmt');
   cel.style.setProperty('--rc', o.rc);
@@ -880,10 +881,11 @@ function celebrate(o) {
   else landed();
   if (o.sound && !CEL_FAST()) setTimeout(o.sound, 120);
   return new Promise(done => {
+    const shut = celShut = () => { alive = false; counting = false; celShut = null; cel.hidden = true; statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done(); };
     const tap = () => {
       if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
       if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
-      alive = false; cel.hidden = true; statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done();
+      shut();
     };
     const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
     cel.onclick = tap; addEventListener('keydown', key, true);
@@ -943,11 +945,33 @@ else {
   render();
 }
 renderMute();
+// ---------- the phone's back button or gesture: one step back, as the header's arrow does; in the shop it leaves ----------
+// Each step in (a ticket; the Menu or a big win over it) is one entry in the page's history, numbered in its state. It is made
+// at the tap that opens the step, because Chrome passes over entries made without a touch. A step closed any other way takes
+// its entry with it.
+const deep = () => (isHome() ? 0 : 1) + ($('menu').open || !cel.hidden ? 1 : 0), entry = () => history.state?.lf || 0;
+let leaving = false;                                    // our own way back is still under way: its popstate is not the player's
+function syncBack() {
+  // in the Android app the back button comes to app/native.js instead, so there it gets no entries: never both
+  if (leaving || window.Capacitor?.isNativePlatform?.()) return;
+  while (entry() < deep()) history.pushState({ lf: entry() + 1 }, '');
+  if (entry() > deep()) { leaving = true; history.go(deep() - entry()); }
+}
+addEventListener('popstate', () => {
+  if (leaving) leaving = false;
+  else for (let d = deep(); d > entry(); d = deep()) {
+    if (celShut) celShut(); else if ($('menu').open) $('menu').close(); else goHome();
+    if (deep() === d) break;                            // a ticket in play stays, with the arrow's message; its entry comes back below
+  }
+  syncBack();
+});
+{ const o = new MutationObserver(syncBack); o.observe($('app'), { attributeFilter: ['class'] }); o.observe($('menu'), { attributeFilter: ['open'] }); o.observe(cel, { attributeFilter: ['hidden'] }); }
+syncBack();
 if (isHome()) deal();
 document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
 if (TEST) window.__lf = {
   celebrate,
-  get S() { return S; }, get busy() { return busy; }, E, save,
+  get S() { return S; }, get busy() { return busy; }, get leaving() { return leaving; }, E, save,
   // open a ticket without buying it, so a test can choose the prize before it buys
   show(id) { return openTicket(id, false); },
   // fast: no motion and no waiting, so a test never waits on the clock

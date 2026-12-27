@@ -11,12 +11,15 @@
     dispatchEvent(new Event('resize'));
   };
   window.appBars();
-  // Back closes the Menu, then the celebration; on the puzzle it leaves the app (the puzzle and the clock are already saved)
+  // Back goes one step back, as in the page (js/app.js, syncBack, which leaves it to this in the app): it closes the Menu or a big win,
+  // then presses the header's arrow on a ticket, and leaves the app from the shop. A ticket in play stays: the arrow says why.
   window.appBack = () => {
     const dlg = document.querySelector('dialog[open]');
     if (dlg) { if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close(); return 'closed'; }
     const cel = document.getElementById('cel');
-    if (cel && !cel.hidden) { cel.click(); return 'celebration'; }
+    if (cel && !cel.hidden) { cel.dispatchEvent(new Event('cancel')); return 'celebration'; }
+    const arrow = document.getElementById('back');
+    if (arrow?.offsetParent) { arrow.click(); return 'arrow'; }
     cap.nativePromise('App', 'minimizeApp', {}); return 'left';
   };
   cap.addListener('App', 'backButton', () => window.appBack());

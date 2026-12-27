@@ -35,6 +35,8 @@ partly scratched is covered again).
   **Tickets** (pick one; its prize table and exact odds), **Look** (foil: silver, gold, copper, holo; scratch with a
   coin or a wide sweep), **Rules**, **More** (reset credit to 5,000.00 with a confirm step, blocked while a ticket is
   in play; the Android test app to download, on the web only; the version line).
+- The back button or gesture goes one step back, like the header's arrow: out of a big win or the Menu, then from a
+  ticket to the shop, then out of the game. A ticket in play stays.
 - Keys: Space or Enter buy, R reveal all, 1 to 5 pick a ticket, M sound.
 - Motion (the ticket printing in, coins on a win, pulsing winners, the message pill) is off with reduced motion;
   Reveal all then uncovers at once.
