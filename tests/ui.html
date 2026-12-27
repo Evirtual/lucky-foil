@@ -767,6 +767,20 @@ function checkHome(label) {
     W.__lf.fast = true;
   });
 
+  await t('the shop rests between glints: the float is drawn at most 32 times a second, never further than 0.15px at once, and no light moves for most of the time', async () => {
+    await open(412, 915, fresh(), 'home'); W.__lf.fast = false; await sleep(50);
+    const as = moving(), fl = as.filter(a => a.animationName === 'cfloat'), li = as.filter(a => a.animationName === 'sheenC'); eq(fl.length + ',' + li.length, '6,6', 'moving');
+    as.forEach(a => a.pause());
+    const y = c => parseFloat(W.getComputedStyle(c).translate.split(' ')[1]) || 0, x = c => W.getComputedStyle(c.querySelector('.cf'), '::after').transform;
+    const at = (list, ms, f) => { list.forEach(a => { a.currentTime = ms; }); return qa('.card').map(f); };
+    let was = at(fl, 7202, y), n = 0, far = 0, lo = 0, hi = -9;
+    for (let ms = 7207; ms <= 10802; ms += 5) { const now = at(fl, ms, y); if (now.some((v, i) => v !== was[i])) n++; now.forEach((v, i) => { far = Math.max(far, Math.abs(v - was[i])); lo = Math.min(lo, v); hi = Math.max(hi, v); }); was = now; }
+    ok(n >= 90 && n <= 3.6 * 32, 'the float is drawn ' + (n / 3.6).toFixed(0) + ' times a second'); ok(far <= .15, 'one step is ' + far.toFixed(3) + 'px'); eq(lo + ',' + hi, '-4,0', 'floats 4px as before');
+    let still = 0, m = 0, w0 = at(li, 14400, x).join(); for (let ms = 14420; ms <= 21600; ms += 20) { const now = at(li, ms, x).join(); m++; if (now === w0) still++; w0 = now; }
+    ok(still / m >= .6 && still / m < .9, 'the light rests ' + (still / m * 100).toFixed(0) + '% of the time');
+    W.__lf.fast = true;
+  });
+
   await t('Menu > Play: the ticket in play, your results as tiles and a list, sound and scratch tool; every number is the saved one', async () => {
     const st = (n, spent, won, best) => ({ n, spent, won, best });
     await open(412, 915, fresh({ stats: { trio: st(1, 100, 0, 0), vault: st(4, 8000, 12000, 10000) } }));
