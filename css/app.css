@@ -67,7 +67,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .ci .suit{font:400 1.25em/1 "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;font-variant-emoji:text;color:#fff;text-shadow:0 0 .12em #ffe39a99}
 .cw{font:700 min(7.4cqw,8cqh)/1.15 Rubik;color:#ffffffd8}
 .cw b{display:block;margin-top:.3em;font-weight:800;font-size:1.35em;color:var(--gold2)}
-.cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;
+.cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;align-content:center;
   background:linear-gradient(135deg,var(--fo1),var(--fo2) 30%,var(--fo3) 50%,var(--fo2) 75%,var(--fo4));box-shadow:0 0 0 1.5px #ffe39acc,inset 0 1px 0 #fff8}
 .cf b{font:400 min(9.5cqw,11cqh)/1 Bungee,sans-serif;color:#2b2f37;text-shadow:0 1px 0 #ffffff80}
 /* the light is a strip 2.5 times as wide as the foil, slid across with transform: the graphics chip moves it on its own.
@@ -260,7 +260,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 
 #msg{flex:none;height:38px;display:grid;place-items:center;padding:0 6px;text-align:center;overflow:hidden;font:600 14px/1.25 Rubik;color:var(--ink)}
 #msg.win{color:var(--win)}#msg.lose{color:var(--lose)}#msg.gold{color:var(--gold2)}
-#msg span{display:inline-block;max-width:100%;white-space:nowrap;padding:5px 16px;border-radius:19px;
+#msg span{display:inline-block;max-width:100%;white-space:nowrap;padding:var(--mp,5px) 16px;border-radius:19px;
   background:color-mix(in srgb,var(--deep) 88%,transparent);border:1px solid #f5c45144;box-shadow:0 3px 12px #0007}
 #msg span:empty{visibility:hidden}
 #msg.win span{border-color:color-mix(in srgb,var(--win) 65%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--win) 35%,transparent)}
@@ -325,7 +325,8 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - 150px),#0000)}
 .mcard .tiles{margin-top:12px}
 .sheet .mhead+p{margin:10px 0 0;font-size:14px}
 .tile{padding:10px 6px;border-radius:12px;background:var(--deep);border:1px solid #ffffff14;text-align:center}
-.tile b{display:block;height:22px;font:700 18px/22px Rubik;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+/* no line height in px here: the phone's text size setting scales it, but not the box, and the text leaves the middle */
+.tile b{display:grid;align-content:center;height:22px;font:700 18px/1 Rubik;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 .tile small{display:block;margin-top:4px;font:500 12px/1.2 Rubik;color:var(--dim);text-wrap:balance}
 .mcard.rows{padding:0 12px}
 .rows>*+*{border-top:1px solid #ffffff14}
@@ -371,7 +372,7 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .theme[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent)}
 .theme:not([aria-pressed=true]):not(:disabled):hover{background:#ffffff0d}
 .theme:disabled{opacity:.45}
-.theme b{font:400 20px/44px Bungee,sans-serif;color:var(--gold2);height:44px}
+.theme b{display:grid;align-content:center;font:400 20px/1 Bungee,sans-serif;color:var(--gold2);height:44px}
 .theme small{font:500 13px Rubik;color:var(--dim)}
 .theme.tko{padding:8px 4px;gap:5px;font-size:13px}
 .theme.tko em{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;font-style:normal;font-size:20px;background:linear-gradient(160deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 1px #fff4}

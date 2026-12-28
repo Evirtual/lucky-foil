@@ -1141,6 +1141,54 @@ function checkHome(label) {
     }
   });
 
+  // Android's text size setting multiplies every font size and every line height in px, but no box
+  const scaleText = k => {
+    const go = rules => { for (const r of rules) {
+      const s = r.style;
+      if (s) {
+        const raw = !s.getPropertyValue('font-size') && s.getPropertyValue('font').match(/^(\d+ )(.+)\/(\S+) (\D.*)$/);   // a font with a var() in it is kept as it was written
+        if (raw) s.setProperty('font', `${raw[1]}calc((${raw[2]}) * ${k})/${/px/.test(raw[3]) ? `calc(${raw[3]} * ${k})` : raw[3]} ${raw[4]}`);
+        else for (const p of ['font-size', 'line-height']) { const v = s.getPropertyValue(p); if (/px|v[wh]|cq|var\(/.test(v)) s.setProperty(p, `calc((${v}) * ${k})`, s.getPropertyPriority(p)); }
+      }
+      if (r.cssRules) go(r.cssRules);
+    } };
+    for (const s of W.document.styleSheets) { let r; try { r = s.cssRules; } catch { continue; } go(r); }
+  };
+  // how far the middle of the capitals and digits is below the middle of the box (above it: less than 0)
+  const pen = document.createElement('canvas').getContext('2d');
+  const offMiddle = (el, box = el) => {
+    const n = [...el.childNodes].find(c => c.nodeType === 3 && c.data.trim()), d = W.document, cs = W.getComputedStyle(el), g = d.createElement('canvas').getContext('2d') || pen;
+    g.font = `${cs.fontWeight} 200px ${cs.fontFamily}`;
+    const cap = g.measureText('H').actualBoundingBoxAscent / 200 * parseFloat(cs.fontSize);
+    const line = d.createElement('span'), foot = d.createElement('i'); line.style.cssText = 'all:unset;white-space:nowrap'; foot.style.cssText = 'all:unset;display:inline-block;width:0;height:0';
+    n.replaceWith(line); line.append(foot, n); const base = rect(foot).bottom; line.replaceWith(n);   // an empty inline block stands on the baseline
+    const r = rect(box); return base - cap / 2 - (r.top + r.bottom) / 2;
+  };
+  for (const [w, h] of [[280, 653], [412, 919], [844, 390], [1366, 768]]) await t(`labels ${w}x${h}: the text is in the middle of its label, also with the phone's text at 85% or 130%`, async () => {
+    const faults = [];
+    for (const k of [1, .85, 1.3]) {
+      await open(w, h, fresh()); if (k !== 1) scaleText(k);
+      W.dispatchEvent(new W.Event('resize')); await sleep(60);
+      // a browser that cannot measure from the capitals (text-box, before Chrome 133) rounds the font's height and its place to whole pixels: up to 1.5px on this page
+      const most = W.CSS.supports('text-box', 'trim-both cap alphabetic') ? .5 : 1.5, seen = {};
+      const look = (sel, box) => { for (const el of qa(sel)) {
+        const words = W.document.createRange(); words.selectNodeContents([...el.childNodes].find(c => c.nodeType === 3 && c.data.trim()) || el);   // its own text, without a small word beside it
+        if (!el.checkVisibility({ visibilityProperty: true }) || new Set([...words.getClientRects()].map(r => Math.round(r.top / 4))).size > 1) continue;   // one line only
+        seen[sel] = 1; const o = offMiddle(el, box ? el.closest(box) : el); if (!(Math.abs(o) <= most)) faults.push(`${k * 100}% ${sel} "${el.textContent.trim()}" ${o.toFixed(2)}px`);
+      } };
+      if (!$('app').classList.contains('home')) $('back').click(); await sleep(20);
+      look('.cf b', '.cf'); look('#msg span');
+      W.__lf.show('comet'); await sleep(20); look('#reveal'); look('.tu b'); look('.tu span'); look('#msg span');
+      W.__lf.force(0); $('buy').click(); await sleep(30); $('reveal').click(); for (let i = 0; i < 100 && (W.__lf.busy || !W.__lf.S.tk.paid); i++) await sleep(20);
+      if (!$('cel').hidden) $('cel').click(); look('.z .big:only-child', '.z'); look('#msg span');
+      $('menuBtn').click(); look('.mtab');
+      for (const tb of qa('.mtab')) { tb.click(); await sleep(10); if (tb.id === 'mt-more') $('credReset').click(); for (const s of ['.tile b', '.pill', '.seg button', '.theme b', '#menu button.side']) look(s); }
+      $('menuClose').click(); W.__lf.S.credit = 50; $('back').click(); await sleep(20); look('#reset');
+      for (const s of ['.cf b', '#msg span', '#reveal', '.tu b', '.z .big:only-child', '.mtab', '.tile b', '.pill', '.seg button', '.theme b', '#menu button.side', '#reset']) ok(seen[s] || (s === '#reset' && k > 1), `${k * 100}% ${s} was not measured`);
+    }
+    ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
+  });
+
   restore();
   const pass = results.filter(Boolean).length;
   const sum = document.getElementById('sum');

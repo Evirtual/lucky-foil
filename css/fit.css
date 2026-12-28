@@ -6,7 +6,7 @@
 @media (orientation:portrait) and (max-height:620px){
   #app{--gap:8px}
   #msg{height:28px;font-size:12.5px}
-  #msg span{padding:3px 12px}
+  #msg span{--mp:3px;padding:var(--mp) 12px}
   .side,.buy,.wide{height:46px}
   .buy span{font-size:17px}
   #brokeCtl{grid-template-columns:1fr auto;gap:10px}
@@ -52,7 +52,7 @@
   #app:not(.home) .tl{grid-area:tl}#app:not(.home) .tright{grid-area:tr}
   /* the message may take two lines here: the half is narrow, and there is height to spare */
   #msg{height:46px;font-size:13px}
-  #msg span{white-space:normal;text-wrap:balance;padding:4px 14px;border-radius:16px}
+  #msg span{white-space:normal;text-wrap:balance;--mp:4px;padding:var(--mp) 14px;border-radius:16px}
   .side,.buy,.wide{height:46px}
   #brokeCtl .ask{font-size:12px}
 
@@ -97,4 +97,17 @@
     background:linear-gradient(var(--rail) calc(100% - 120px),var(--nav))}
   #menu .sheet{height:100%;max-height:none;padding-top:calc(var(--safe-top) + 6px);padding-bottom:calc(var(--safe-bottom) + 12px)}
   #menu .mtabs{top:calc(-1 * (var(--safe-top) + 6px))}
+}
+
+/* labels, buttons and numbers in a box: measured from the capitals, so their middle is the box's middle at any text size.
+   (A font's own height is rounded to whole pixels, which left them up to 1px too high.)
+   The em in the paddings is what the trim takes off, so every box keeps its size. Browsers without text-box keep the line box */
+@supports (text-box:trim-both cap alphabetic){
+  .tile b,.theme b,.cf b,.side,.wide,.mtab,.seg button,#apk>span,#msg span,.pill,.z .big{text-box:trim-both cap alphabetic}
+  .tile b,.theme b{display:block}
+  #msg span{padding-top:calc(var(--mp,5px) + .275em);padding-bottom:calc(var(--mp,5px) + .275em)}
+  .pill{padding-top:calc(4px + .25em);padding-bottom:calc(4px + .25em)}
+  .z .big{padding:.14em 0}
+  .tu b,.tu span{display:block;text-box:trim-both cap alphabetic;padding-top:calc(var(--tw)*.017 + .15em);padding-bottom:calc(var(--tw)*.017 + .15em)}
+  .tu small{margin-right:.14em}
 }
