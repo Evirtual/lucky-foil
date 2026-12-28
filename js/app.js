@@ -176,6 +176,8 @@ function buildTicket(anim) {
 // likes to be (width / 0.76); when the height runs short it gets a little squatter (down to width / 0.86,
 // the scratch area takes the difference) before it gets narrower
 function fit() {
+  // the phone's text size setting scales every font and line height, but no box: print on a ticket must not outgrow it
+  document.documentElement.style.setProperty('--tz', 100 / ($('textSize').getBoundingClientRect().height || 100));
   const st = $('stage').getBoundingClientRect();
   if (!st.width) return;
   // the widest a ticket gets: 470px, more on a big screen (--tcap in css/fit.css)
@@ -204,7 +206,7 @@ function fitSpots() {
       const pad = parseFloat(zs.paddingLeft) + parseFloat(zs.paddingRight), room = (z.clientWidth - pad - others) * 0.92, base = parseFloat(getComputedStyle(v).fontSize);
       px = Math.min(px, v.scrollWidth > room ? Math.max(6, Math.floor(base * room / v.scrollWidth * 2) / 2) : base);
     }
-    if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = px + 'px'; });
+    if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = `calc(${px}px*var(--tz))`; });   // (px is as seen: without --tz the phone would scale it once more)
   }
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
@@ -547,6 +549,7 @@ function deal() {
 }
 // every name on one line, all in the same size: the longest sets it
 function fitCards() {
+  if (!$('grid').offsetWidth) return;   // hidden behind a ticket: nothing to measure, the size found before stays
   const ns = [...document.querySelectorAll('.cn')];
   ns.forEach(n => n.parentElement.style.setProperty('--k', 1));
   let k = 1;
@@ -817,7 +820,7 @@ addEventListener('keydown', e => {
   if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg('Scratch or reveal this ticket first', ''); }
 });
 const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); fitTiles(); });
-ro.observe($('stage')); ro.observe($('grid'));
+ro.observe($('stage')); ro.observe($('grid')); ro.observe($('textSize'));   // (the last one: the phone's text size changed)
 
 // ---------- celebration: a full-screen moment for something big, in the style of the slot's big wins ----------
 // celebrate({ title, line, amount, text, sub, art, rc, grad, shadow, coins, sound, quiet }) shows it; a tap closes it once the amount has landed.

@@ -1189,6 +1189,32 @@ function checkHome(label) {
     ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
   });
 
+  for (const [w, h] of [[280, 653], [412, 919], [844, 390], [1366, 768]]) await t(`big text ${w}x${h}: with the phone's text at 130% nothing on a ticket, in the shop or in the bottom panel is cut off or runs into its neighbour`, async () => {
+    const faults = [], sizes = {}, scale = { now: 1 }, px = e => parseFloat(W.getComputedStyle(e).fontSize) * (e.style.fontSize ? scale.now : 1);   // (a phone also scales a size set by the script, scaleText does not)
+    const words = e => { const g = W.document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const within = (e, box, what) => { const a = words(e), b = rect(box), m = (a.top + a.bottom) / 2, c = px(e) * .36; if (a.left < b.left - 1 || a.right > b.right + 1 || m - c < b.top - .5 || m + c > b.bottom + .5) faults.push(what + ' "' + e.textContent.trim() + '"'); };
+    for (const k of [1, 1.3]) {
+      await open(w, h, fresh()); if (k !== 1) scaleText(k);
+      scale.now = k; await W.document.fonts.ready; await sleep(200);   // the page sees the new text size by itself
+      const see = (key, p) => { if (k === 1) sizes[key] = p; else if (Math.abs(p / sizes[key] - 1) > .04 && Math.abs(p - sizes[key]) > .6) faults.push(`${key} ${sizes[key]}px became ${p.toFixed(1)}px`); };
+      if (!$('app').classList.contains('home')) $('back').click(); await sleep(250);   // (the names are fitted when the shop is first drawn)
+      const shop = () => { for (const c of qa('.card')) { within(c.querySelector('.cn'), c, 'name'); within(c.querySelector('.cf b'), c.querySelector('.cf'), 'price'); within(c.querySelector('.cw b'), c, 'top prize'); } };
+      shop(); see('card name', px(q('.cn'))); see('card price', px(q('.cf b')));
+      for (const id of W.__lf.E.ORDER) {
+        W.__lf.show(id); await sleep(30); W.__lf.seed?.(5); W.__lf.force(0); $('buy').click(); await sleep(30); $('reveal').click();
+        for (let i = 0; i < 100 && (W.__lf.busy || !W.__lf.S.tk.paid); i++) await sleep(20); if (!$('cel').hidden) $('cel').click(); await sleep(20);
+        const T = $('ticket'), pl = $('play'); for (const e of qa('.tn,.tr,.tu b,.tu span')) within(e, T, id);
+        for (const e of qa('#play .v:not(.ph),#play .big,#play .lab')) within(e, pl, id);
+        if (pl.scrollWidth > pl.clientWidth + 1 || pl.scrollHeight > pl.clientHeight + 1) faults.push(id + ': the print is bigger than the ticket');
+        see(id + ' ticket', rect(T).width); for (const s of ['.tn', '.tr', '.lab', '#play .v:not(.ph)']) if (q(s)) see(id + ' ' + s, px(q(s)));
+        const br = words(q('.brand')); for (const e of qa('.top button')) if (e.checkVisibility() && overlap(br, rect(e))) faults.push('the name is over ' + e.id);
+      }
+      W.__lf.S.credit = 50; $('back').click(); await sleep(60); shop();
+      for (const e of qa('#panel b,#panel small')) within(e, e.parentElement, 'panel'); within($('reset'), $('reset'), 'reset');
+    }
+    ok(!faults.length, faults.length + ' faults: ' + [...new Set(faults)].slice(0, 14).join('; '));
+  });
+
   restore();
   const pass = results.filter(Boolean).length;
   const sum = document.getElementById('sum');

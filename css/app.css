@@ -6,6 +6,9 @@
 *{text-wrap-style:pretty}
 button,button *,td,td *,th,th *,h1,h2,h3,label,label *{text-wrap-style:balance}
 :root{color-scheme:dark;--ink:#f6eedb;--gold:#f5c451;--gold2:#ffe39a;--win:#5fe08a;--lose:#ff7a7a;--gap:14px;--tw:300px;
+  /* the phone's text size setting, measured by fit() in js/app.js: --tz undoes it, --ts only keeps text from growing. Print on a ticket,
+     the name and the buttons with no room to spare use it; all other text follows the phone */
+  --tz:1;--ts:min(1,var(--tz));--tf:calc(var(--tw)*var(--ts));
   --bg:#0b0a14;--bg2:#1b1530;--glow:#33265a;--rail:#151026;--deep:#100c1e;--tint:#e4dcff;--dim:#c4bcd8;--side:#251c40;--side2:#33285a}
 /* scratch foil colours: read by the script to paint the canvas, and shown on the Look swatches */
 :root,[data-foil=silver]{--fo1:#f2f4f7;--fo2:#a9b0bb;--fo3:#d9dde3;--fo4:#7d8592}
@@ -36,7 +39,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .icon{width:44px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff10;border:1px solid #f5c45155;color:var(--gold)}
 .icon svg{width:22px;height:22px}
 .icon:hover{background:#f5c4511f}
-.brand{justify-self:center;position:relative;margin:0;font:400 clamp(13px,3.8vw,22px)/1 Bungee,sans-serif;letter-spacing:.04em;color:var(--ink);white-space:nowrap}
+.brand{justify-self:center;position:relative;margin:0;font:400 calc(clamp(13px,3.8vw,22px)*var(--ts))/1 Bungee,sans-serif;letter-spacing:.04em;color:var(--ink);white-space:nowrap}
 .brand>span{display:block;margin-right:-.04em}
 .brand b{position:absolute;left:calc(100% + .4em);top:50%;transform:translateY(-50%);font-weight:400;color:var(--rail);background:linear-gradient(var(--gold2),var(--gold));padding:3px 7px 2px;border-radius:8px;font-size:.8em}
 .brand svg{position:absolute;right:calc(100% + .4em);top:50%;transform:translateY(-50%);width:1em;height:1em;color:var(--gold)}
@@ -61,15 +64,15 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 :root{--float:linear(0 0% 1.852%,0.001 1.852% 3.704%,0.003 3.704% 5.556%,0.006 5.556% 7.407%,0.011 7.407% 9.259%,0.018 9.259% 11.111%,0.025 11.111% 12.963%,0.035 12.963% 14.815%,0.046 14.815% 16.667%,0.058 16.667% 18.519%,0.072 18.519% 20.37%,0.088 20.37% 22.222%,0.105 22.222% 24.074%,0.124 24.074% 25.926%,0.145 25.926% 27.778%,0.166 27.778% 29.63%,0.19 29.63% 31.481%,0.215 31.481% 33.333%,0.241 33.333% 35.185%,0.268 35.185% 37.037%,0.296 37.037% 38.889%,0.326 38.889% 40.741%,0.356 40.741% 42.593%,0.387 42.593% 44.444%,0.419 44.444% 46.296%,0.451 46.296% 48.148%,0.484 48.148% 50%,0.516 50% 51.852%,0.549 51.852% 53.704%,0.581 53.704% 55.556%,0.613 55.556% 57.407%,0.644 57.407% 59.259%,0.674 59.259% 61.111%,0.704 61.111% 62.963%,0.732 62.963% 64.815%,0.759 64.815% 66.667%,0.785 66.667% 68.519%,0.81 68.519% 70.37%,0.834 70.37% 72.222%,0.855 72.222% 74.074%,0.876 74.074% 75.926%,0.895 75.926% 77.778%,0.912 77.778% 79.63%,0.928 79.63% 81.481%,0.942 81.481% 83.333%,0.954 83.333% 85.185%,0.965 85.185% 87.037%,0.975 87.037% 88.889%,0.982 88.889% 90.741%,0.989 90.741% 92.593%,0.994 92.593% 94.444%,0.997 94.444% 96.296%,0.999 96.296% 98.148%,1 98.148% 100%)}
 .card:active{transform:scale(.97)}
 .card:hover{filter:brightness(1.08)}
-.cn{font:400 calc(var(--k) * 12cqw)/1 Bungee,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--tk-title,#fff);text-shadow:0 .1em 0 #0007}
-.ci{font-size:min(30cqh,36cqw);line-height:1;filter:drop-shadow(0 4px 6px #0009)}
+.cn{font:400 calc(var(--k) * 12cqw * var(--ts))/1 Bungee,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--tk-title,#fff);text-shadow:0 .1em 0 #0007}
+.ci{font-size:calc(min(30cqh,36cqw)*var(--ts));line-height:1;filter:drop-shadow(0 4px 6px #0009)}
 /* the spade is a black emoji on Android, lost on the green card: drawn as a white suit instead */
 .ci .suit{font:400 1.25em/1 "Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;font-variant-emoji:text;color:#fff;text-shadow:0 0 .12em #ffe39a99}
-.cw{font:700 min(7.4cqw,8cqh)/1.15 Rubik;color:#ffffffd8}
+.cw{font:700 calc(min(7.4cqw,8cqh)*var(--ts))/1.15 Rubik;color:#ffffffd8}
 .cw b{display:block;margin-top:.3em;font-weight:800;font-size:1.35em;color:var(--gold2)}
 .cf{position:relative;align-self:stretch;height:21cqh;border-radius:8px;overflow:hidden;display:grid;place-items:center;align-content:center;
   background:linear-gradient(135deg,var(--fo1),var(--fo2) 30%,var(--fo3) 50%,var(--fo2) 75%,var(--fo4));box-shadow:0 0 0 1.5px #ffe39acc,inset 0 1px 0 #fff8}
-.cf b{font:400 min(9.5cqw,11cqh)/1 Bungee,sans-serif;color:#2b2f37;text-shadow:0 1px 0 #ffffff80}
+.cf b{font:400 calc(min(9.5cqw,11cqh)*var(--ts))/1 Bungee,sans-serif;color:#2b2f37;text-shadow:0 1px 0 #ffffff80}
 /* the light is a strip 2.5 times as wide as the foil, slid across with transform: the graphics chip moves it on its own.
    (Sliding its background-position looked the same but made the whole page restyle every frame.) */
 .cf::after{content:"";position:absolute;left:0;top:0;bottom:0;width:250%;background:linear-gradient(105deg,transparent 35%,#ffffffb0 50%,transparent 65%);
@@ -99,7 +102,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 /* perforated edge at the top, like a ticket torn from a roll */
 /* a tear line between the ticket and its stub, with the barcode and number below */
 .tear{flex:none;position:relative;height:0;margin:calc(var(--tw)*.008) calc(var(--tw)*-.02) 0;border-top:calc(var(--tw)*.004) solid #ffffff30}
-.tear::before,.tear::after{content:none;position:absolute;top:0;transform:translateY(-55%);font-size:calc(var(--tw)*.04);line-height:1;color:#ffffffc0}
+.tear::before,.tear::after{content:none;position:absolute;top:0;transform:translateY(-55%);font-size:calc(var(--tf)*.04);line-height:1;color:#ffffffc0}
 .tear::before{left:0}.tear::after{right:0;transform:translateY(-55%) scaleX(-1)}
 .stub{flex:none;display:flex;flex-direction:column;align-items:center;gap:calc(var(--tw)*.01)}
 .bc{display:block;width:42%;height:calc(var(--tw)*.05);padding:calc(var(--tw)*.006) calc(var(--tw)*.02);background:#fffdf6;border-radius:calc(var(--tw)*.008);fill:#1a1a1a;box-sizing:content-box}
@@ -123,16 +126,16 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 @keyframes sheenP{0%{transform:translateX(-80%)}45%,100%{transform:translateX(18.4615%)}}
 @media (prefers-reduced-motion:reduce){.play:not(.live)::after{animation:none}.play:not(.live)::after{display:none}}
 @keyframes print{from{transform:translateY(16%) scale(.92) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
-.tn{margin:0;text-align:center;font:400 calc(var(--tw)*.085)/1 Bungee,sans-serif;letter-spacing:.02em;color:var(--tk-title,#fff);
+.tn{margin:0;text-align:center;font:400 calc(var(--tf)*.085)/1 Bungee,sans-serif;letter-spacing:.02em;color:var(--tk-title,#fff);
   -webkit-text-stroke:calc(var(--tw)*.003) #00000055;
   text-shadow:0 calc(var(--tw)*.004) 0 var(--c2),0 calc(var(--tw)*.009) 0 #0007,0 0 calc(var(--tw)*.05) #ffe39a55;white-space:nowrap}
-.tu{display:flex;justify-content:center;align-items:center;gap:calc(var(--tw)*.025);font:700 calc(var(--tw)*.038)/1 Rubik;white-space:nowrap}
+.tu{display:flex;justify-content:center;align-items:center;gap:calc(var(--tw)*.025);font:700 calc(var(--tf)*.038)/1 Rubik;white-space:nowrap}
 .tu b,.tu span{display:flex;align-items:baseline;gap:.35em;padding:calc(var(--tw)*.017) calc(var(--tw)*.028);border-radius:999px;font-weight:800}
 .tu b{background:#0007;color:var(--gold2);box-shadow:inset 0 0 0 1px #ffe39a66}
 .tu span{background:linear-gradient(var(--gold2),var(--gold));color:#3a2400;box-shadow:0 calc(var(--tw)*.005) 0 #7a5212}
 .tu small{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
-.tr{margin:0;min-height:2.3em;display:grid;place-items:center;text-align:center;font:500 calc(var(--tw)*.034)/1.15 Rubik;color:#ffffffe6;text-wrap:balance}
-.tf{display:flex;justify-content:center;gap:calc(var(--tw)*.03);font:500 calc(var(--tw)*.026)/1 Rubik;color:#ffffffb0;white-space:nowrap;letter-spacing:.04em}
+.tr{margin:0;min-height:2.3em;display:grid;place-items:center;text-align:center;font:500 calc(var(--tf)*.034)/1.15 Rubik;color:#ffffffe6;text-wrap:balance}
+.tf{display:flex;justify-content:center;gap:calc(var(--tw)*.03);font:500 calc(var(--tf)*.026)/1 Rubik;color:#ffffffb0;white-space:nowrap;letter-spacing:.04em}
 
 .play{position:relative;flex:1;min-height:0;display:grid;gap:0;padding:0;margin:0 calc(var(--tw)*.022);border-radius:calc(var(--tw)*.03);overflow:hidden;color:#2a1d10;
   /* printed like real ticket paper: fine security rings that cross into a moire, over a soft tint */
@@ -141,7 +144,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
     radial-gradient(closest-side,#ffffffb0,transparent),
     linear-gradient(color-mix(in srgb,var(--c1) 6%,#fffdf6),color-mix(in srgb,var(--c1) 12%,#f1e7d2));
   box-shadow:inset 0 1px 4px #0007,0 0 0 calc(var(--tw)*.006) #ffe39acc,0 0 0 calc(var(--tw)*.011) #0000004d}
-.play::before{content:var(--mark);position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:calc(var(--tw)*.5);line-height:1;
+.play::before{content:var(--mark);position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:calc(var(--tf)*.5);line-height:1;
   filter:grayscale(1) contrast(.6);opacity:.07}
 [data-t=trio]{--mark:"\1F352"}[data-t=comet]{--mark:"\2604"}[data-t=pearl]{--mark:"\1F41A"}[data-t=lantern]{--mark:"\1F3EE"}[data-t=duel]{--mark:"\2660"}[data-t=vault]{--mark:"\1F510"}
 .play canvas.gone{opacity:0;transition:opacity .4s}
@@ -151,11 +154,11 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 /* the coin that scratches for Reveal all, and the flakes that come off the foil */
 #coin{position:absolute;left:0;top:0;z-index:3;width:calc(var(--tw)*.11);aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .15s;
   background:radial-gradient(circle at 35% 30%,#fff6cf,#f3c54a 40%,#b8841c 75%,#7a5410);box-shadow:inset 0 0 0 2px #fff3,inset 0 0 0 calc(var(--tw)*.012) #b8841c88,0 4px 10px #0007}
-#coin::after{content:'5';position:absolute;inset:0;display:grid;place-items:center;font:400 calc(var(--tw)*.055)/1 Bungee,sans-serif;color:#7a5410}
+#coin::after{content:'5';position:absolute;inset:0;display:grid;place-items:center;font:400 calc(var(--tf)*.055)/1 Bungee,sans-serif;color:#7a5410}
 #coin.on{opacity:1}
 /* the flakes are drawn by the script on their own canvas, over the foil and the coin (see flakes() in js/app.js) */
 .play #flk{z-index:3;pointer-events:none;cursor:auto}
-.lab{grid-column:1/-1;align-self:stretch;padding:calc(var(--tw)*.014) 0 calc(var(--tw)*.01);text-align:center;font:600 calc(var(--tw)*.026)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;
+.lab{grid-column:1/-1;align-self:stretch;padding:calc(var(--tw)*.014) 0 calc(var(--tw)*.01);text-align:center;font:600 calc(var(--tf)*.026)/1 Rubik;letter-spacing:.14em;text-transform:uppercase;
   color:color-mix(in srgb,var(--c2) 45%,#a8998a);background:none}
 /* a spot: printed on paper, under the foil */
 /* a spot never clips what is printed in it, and has room inside for its picture to swing, bounce and glow:
@@ -163,12 +166,12 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 .z{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--tw)*.006);overflow:visible;padding:calc(var(--tw)*.014);
   border-radius:0;background:none;color:#2a1d10;transition:background .25s}
 .z.row,.z.mult{background:none}
-.z .v{display:block;max-width:none;font:800 calc(var(--tw)*.035)/1 Rubik;letter-spacing:-.01em;white-space:nowrap}
-.z .big{font:400 calc(var(--tw)*.075)/1 Bungee,sans-serif}
-.z .e{font-size:calc(var(--tw)*.075);line-height:1}
-.z .c{font-size:calc(var(--tw)*.04);line-height:1;opacity:.9}
+.z .v{display:block;max-width:none;font:800 calc(var(--tf)*.035)/1 Rubik;letter-spacing:-.01em;white-space:nowrap}
+.z .big{font:400 calc(var(--tf)*.075)/1 Bungee,sans-serif}
+.z .e{font-size:calc(var(--tf)*.075);line-height:1}
+.z .c{font-size:calc(var(--tf)*.04);line-height:1;opacity:.9}
 .z .v.ph{visibility:hidden}
-.z .s{font:700 calc(var(--tw)*.024)/1 Rubik;letter-spacing:.08em;text-transform:uppercase;color:#7a6650}
+.z .s{font:700 calc(var(--tf)*.024)/1 Rubik;letter-spacing:.08em;text-transform:uppercase;color:#7a6650}
 /* a win: light behind it that fades out before the edge of its spot, gold on the amount; no box */
 .z.hit{background:radial-gradient(closest-side,#ffe8a0e0,#ffe08a70 55%,#ffe08a00)}
 .z.hit .v,.z.hit .big{color:#8f5200;text-shadow:0 0 calc(var(--tw)*.01) #fff,0 0 calc(var(--tw)*.022) #ffd24a}
@@ -230,11 +233,11 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 .z .cd{position:relative;display:block;flex:none;container-type:size;height:min(calc(var(--tw)*.135),84%);aspect-ratio:.72;border-radius:10%/7.2%;
   background:linear-gradient(160deg,#fff 40%,#f3ede0);box-shadow:0 1px 3px #0006,0 0 0 1px #00000024;color:#1b2436}
 .cd.red{color:#c4203a}
-.cd .ix{position:absolute;left:6cqw;top:4cqh;display:flex;flex-direction:column;align-items:center;font:800 21cqh/.95 Rubik;letter-spacing:-.04em}
+.cd .ix{position:absolute;left:6cqw;top:4cqh;display:flex;flex-direction:column;align-items:center;font:800 calc(21cqh*var(--ts))/.95 Rubik;letter-spacing:-.04em}
 .cd .ix i{font-style:normal;font-size:.8em}
 .cd .ix.bt{left:auto;top:auto;right:6cqw;bottom:4cqh;transform:rotate(180deg)}
-.cd .pip{position:absolute;inset:0;display:grid;place-items:center;font-size:44cqh;line-height:1}
-.cd.face .pip{inset:22cqh 22cqw;border-radius:5cqh;font:400 26cqh/1 Bungee,sans-serif;background:linear-gradient(160deg,#fff3c8,#efcf73);box-shadow:inset 0 0 0 1px currentColor}
+.cd .pip{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(44cqh*var(--ts));line-height:1}
+.cd.face .pip{inset:22cqh 22cqw;border-radius:5cqh;font:400 calc(26cqh*var(--ts))/1 Bungee,sans-serif;background:linear-gradient(160deg,#fff3c8,#efcf73);box-shadow:inset 0 0 0 1px currentColor}
 .z.dealer .cd{height:min(calc(var(--tw)*.19),88%)}
 
 /* the five tickets: colours, a pattern and their own play area */
@@ -244,7 +247,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 [data-t=lantern]{--c1:#f26b2a;--c2:#7d0f22;--deco:radial-gradient(circle at 50% 120%,#ffd66b33 0 30%,transparent 60%),repeating-radial-gradient(circle at 50% 0,#ffffff0d 0 3px,transparent 3px 12px)}
 [data-t=duel]{--c1:#1f8a52;--c2:#0a3320;--tk-title:var(--gold2);--deco:repeating-linear-gradient(45deg,#ffffff08 0 2px,transparent 2px 8px),repeating-linear-gradient(-45deg,#ffffff08 0 2px,transparent 2px 8px)}
 [data-t=trio] .play{grid-template:repeat(3,1fr)/repeat(3,1fr)}
-[data-t=trio] .z .v{font-size:calc(var(--tw)*.055)}
+[data-t=trio] .z .v{font-size:calc(var(--tf)*.055)}
 [data-t=comet] .play{grid-template-columns:repeat(4,1fr);grid-template-rows:auto 1fr auto 1fr 1fr}
 [data-t=pearl] .play{grid-template:repeat(3,1fr)/repeat(4,1fr)}
 [data-t=lantern] .play{grid-template-columns:repeat(4,1fr);grid-template-rows:auto 1fr 1fr 1fr auto 1fr}
@@ -252,11 +255,11 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 [data-t=vault]{--c1:#3b3646;--c2:#121016;--tk-title:var(--gold2);--deco:repeating-linear-gradient(135deg,#f5c4511a 0 2px,transparent 2px 14px),radial-gradient(circle at 50% 0,#f5c45133,transparent 55%)}
 [data-t=vault] .play{grid-template-columns:repeat(4,1fr);grid-template-rows:auto 1.15fr auto 1fr 1fr 1fr}
 [data-t=vault] .z.vault{grid-column:2/4;flex-direction:row;gap:calc(var(--tw)*.025)}
-[data-t=vault] .z.vault .e{font-size:calc(var(--tw)*.075)}
+[data-t=vault] .z.vault .e{font-size:calc(var(--tf)*.075)}
 [data-t=duel] .play{grid-template-columns:repeat(3,1fr);grid-template-rows:auto 1.2fr auto 1fr 1fr auto .9fr}
 [data-t=duel] .z.dealer,[data-t=duel] .z.bonus{grid-column:2}
 [data-t=duel] .z.hand{flex-direction:row;gap:calc(var(--tw)*.022)}
-[data-t=duel] .z .e{font-size:calc(var(--tw)*.06)}
+[data-t=duel] .z .e{font-size:calc(var(--tf)*.06)}
 
 #msg{flex:none;height:38px;display:grid;place-items:center;padding:0 6px;text-align:center;overflow:hidden;font:600 14px/1.25 Rubik;color:var(--ink)}
 #msg.win{color:var(--win)}#msg.lose{color:var(--lose)}#msg.gold{color:var(--gold2)}
@@ -286,7 +289,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 .buy small{font:700 12px/1 Rubik;letter-spacing:.04em;color:#3a2400c0}
 .buy:not(:disabled):active{transform:translateY(3px)}
 .buy:disabled{filter:grayscale(.75) brightness(.6)}
-.wide{height:clamp(48px,7.2dvh,58px);border-radius:30px;font:400 clamp(15px,2.4dvh,19px)/1 Bungee,sans-serif;color:#3a2400;
+.wide{height:clamp(48px,7.2dvh,58px);border-radius:30px;font:400 calc(clamp(15px,2.4dvh,19px)*var(--ts))/1 Bungee,sans-serif;color:#3a2400;
   background:linear-gradient(var(--gold2),var(--gold));box-shadow:0 4px 0 #7a5212,0 8px 18px #0008}
 .ask{text-align:center;font:500 13px/1.25 Rubik;color:var(--dim)}
 
@@ -406,7 +409,7 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @media (max-height:700px){#app{--gap:10px}#msg{height:34px;font-size:13px}#grid{gap:10px}}
 @media (min-width:900px) and (min-height:600px){
   #app{max-width:760px;--gap:12px;padding-top:max(14px,var(--safe-top));padding-bottom:max(14px,var(--safe-bottom))}
-  .brand{font-size:26px}
+  .brand{font-size:calc(26px*var(--ts))}
   #msg{font-size:16px;height:40px}
 }
 /* One rule for every ticket: a row of spots is as tall as what is printed in it, and the room left over is
@@ -424,11 +427,11 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 /* the right side is as wide as Menu + Back on the left, so the title sits in the middle of the screen */
 .top{grid-template-columns:1fr auto 1fr}.top>:last-child{justify-self:end}
 /* the title alone, as big as the room between the header buttons allows (at least 14px of space on each side), up to 24px */
-.top{container-type:inline-size}.brand{font-size:clamp(14px,calc((100cqw - 224px) / 6.77),24px)}
+.top{container-type:inline-size}.brand{font-size:calc(clamp(14px,calc((100cqw - 224px) / 6.77),24px)*var(--ts))}
 /* the right side mirrors the left: Rules and Sound against Menu and Back; where there is no Back there is no Rules either, one button each side */
 .top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
 /* the tickets screen has one button each side, so the title can be bigger there */
-#app.home .brand{font-size:clamp(14px,calc((100cqw - 116px) / 6.77),24px)}
+#app.home .brand{font-size:calc(clamp(14px,calc((100cqw - 116px) / 6.77),24px)*var(--ts))}
 /* keyboard hints only where there is a keyboard: on a touch screen the letters under the buttons and the menu's Keys list mean nothing */
 @media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
 
@@ -476,3 +479,6 @@ html.covered #app *,html.covered #app *::before,html.covered #app *::after{anima
 @keyframes celUp{from{transform:translateY(14px);opacity:0}}
 @keyframes celPulse{40%{transform:scale(1.15)}}
 @media (prefers-reduced-motion:reduce){#cel.in,#cel.in *,#cel.pulse #celAmt{animation:none!important}}
+
+/* one line of 100px: as tall as the phone's text size makes it (see fit() in js/app.js) */
+#textSize{position:absolute;left:0;top:0;width:1px;overflow:hidden;visibility:hidden;pointer-events:none;font:10px/100px Rubik,sans-serif}
