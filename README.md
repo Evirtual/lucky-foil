@@ -2,7 +2,7 @@
 
 Free-play scratch tickets in one page: six tickets, each with its own rules, look, prize table and exact odds. The home screen shows all six; tap one to buy it and
 open it, ready to scratch, and All tickets (or Esc) takes you back once it is done. Scratch
-with a finger or the mouse anywhere on one sheet of foil over the whole play area, or press Reveal all. Each ticket is printed like a paper one: notched tear line, stub with a barcode (decoration only) and ticket number. Works offline and installs as an app (PWA).
+with a finger or the mouse anywhere on one sheet of foil over the whole play area, or press Reveal all. Each ticket is printed like a paper one: torn edges, a stub with a barcode (decoration only) and ticket number. Works offline and installs as an app (PWA).
 **Free credits only:** no real money, nothing to buy, nothing to cash out. You start with 5,000.00 credit, kept on
 your device under its own storage key (`luckyFoil5`), separate from Nightcap 21, Velvet River 6 and Chime Rush 40.
 Nothing here is a real lottery, and the tickets, names and artwork are original.
@@ -27,18 +27,20 @@ When you buy, a seeded draw (seed from `crypto.getRandomValues`) picks one row o
 prize, with exactly the published odds. The ticket's face is then printed to show that result under its rules, the
 way paper scratch tickets are printed: scratching only uncovers it. Your prize is added to your credit when every spot
 is uncovered. A spot counts as uncovered once most of its foil is gone. Finish a ticket before buying the next one or
-switching tickets; a reload carries on with the same ticket, and spots already uncovered stay uncovered (a spot only
-partly scratched is covered again).
+switching tickets; a reload carries on with the same ticket, and what you scratched stays scratched: the strokes are
+kept with the ticket, by the row of spots they are in, so they fit any screen shape. A ticket keeps the foil it was bought with.
 
 - Menu tabs: **Play** (the current ticket, sound and scratch tool, and your own results: totals, then per ticket
   bought, spent, won, your return),
   **Tickets** (pick one; its prize table and exact odds), **Look** (foil: silver, gold, copper, holo; scratch with a
-  coin or a wide sweep), **Rules**, **More** (reset credit to 5,000.00 with a confirm step, blocked while a ticket is
+  coin or, wider, the edge of a plastic card), **Rules**, **More** (reset credit to 5,000.00 with a confirm step, blocked while a ticket is
   in play; the Android test app to download, on the web only). The game's version is at the end of every tab.
 - The back button or gesture goes one step back, like the header's arrow: out of a big win or the Menu, then from a
   ticket to the shop, then out of the game. A ticket in play stays.
-- Keys: Space or Enter buy, R reveal all, 1 to 5 pick a ticket, M sound.
-- Motion (the ticket printing in, coins on a win, pulsing winners, the message pill) is off with reduced motion;
+- Keys: Space or Enter buy, R reveal all, 1 to 6 pick a ticket, M sound.
+- The prize is saved the moment the last spot is open. Only then the winners light up one after another and coins fly to
+  your credit on screen, or the big win screen opens. At rest at most one picture moves, now and then.
+- Motion (tickets moving, foil shreds, coins on a win, pulsing winners, the message pill) is off with reduced motion;
   Reveal all then uncovers at once.
 
 ## Files

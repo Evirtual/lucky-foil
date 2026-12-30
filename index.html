@@ -47,7 +47,7 @@
   <section id="home" aria-label="Choose a ticket"><div id="grid"></div></section>
 
   <main id="stage" aria-label="Scratch ticket">
-    <div id="ticket"></div>
+    <div class="ticket" id="ticket"></div>
   </main>
 
   <div id="msg" role="status" aria-live="polite"><span></span></div>
@@ -131,8 +131,8 @@
       <p class="hint" id="foilNote"></p>
       <h3>Scratch with</h3>
       <div class="themes two" role="group" aria-label="Scratch with">
-        <button class="theme brushopt" data-brush="coin" aria-pressed="true"><b>&#9679;</b>Coin<small>the edge of a coin</small></button>
-        <button class="theme brushopt" data-brush="wide" aria-pressed="false"><b>&#11044;</b>Wide<small>a bigger sweep</small></button>
+        <button class="theme brushopt" data-brush="coin" aria-pressed="true"><b><canvas class="toolpic" data-tool="coin" width="132" height="132"></canvas></b>Coin<small>the edge of a coin</small></button>
+        <button class="theme brushopt" data-brush="wide" aria-pressed="false"><b><canvas class="toolpic" data-tool="wide" width="132" height="132"></canvas></b>Wide<small>the edge of a card</small></button>
       </div>
     </section>
     <section class="mpanel" id="tab-rules" role="tabpanel" aria-labelledby="mt-rules" hidden>
@@ -144,7 +144,7 @@
       </ol>
       <h3>Good to know</h3>
       <ul class="points">
-        <li>A spot counts as uncovered once most of the foil over it is gone; it then clears completely.</li>
+        <li>A spot counts as uncovered once most of the foil over it is gone; the last bits then crumble away.</li>
         <li>When the last spot is uncovered, the rest of the foil falls away.</li>
         <li>Every prize on a ticket is added up: one ticket can win in more than one place.</li>
         <li>Finish a ticket before buying the next one or switching tickets.</li>
@@ -177,7 +177,7 @@
       <h3>Saved on this device</h3>
       <ul class="points">
         <li>Your credit, your ticket in play and your results are kept on this device only.</li>
-        <li>A reload carries on with the same ticket, and spots already uncovered stay&nbsp;uncovered.</li>
+        <li>A reload carries on with the same ticket, and what you scratched stays&nbsp;scratched.</li>
       </ul>
       <h3>About</h3>
       <p>Sounds by Kenney (kenney.nl), CC0. Scratch sound made in your browser.</p>
@@ -187,6 +187,28 @@
   </div>
 </dialog>
 
+<!-- the pictures the emoji have no good one for: two aces for High Card Duel, a safe for Golden Vault -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-paper" x1="0" y1="0" x2="1" y2="1"><stop offset=".4" stop-color="#fff"/><stop offset="1" stop-color="#e6dcc6"/></linearGradient>
+    <linearGradient id="g-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3e8f2"/><stop offset=".5" stop-color="#9aa4b8"/><stop offset="1" stop-color="#5a6378"/></linearGradient>
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b0"/><stop offset=".5" stop-color="#f0b429"/><stop offset="1" stop-color="#a3690c"/></linearGradient>
+  </defs>
+  <symbol id="p-duel" viewBox="0 0 100 100">
+    <g transform="translate(63 51) rotate(15)"><rect x="-24" y="-34" width="48" height="68" rx="6" fill="#0006" transform="translate(1.5 2.5)"/><rect x="-24" y="-34" width="48" height="68" rx="6" fill="url(#g-paper)" stroke="#0004"/><g fill="none" stroke="#c4203a" stroke-width="2.4" stroke-linejoin="round"><path d="M-4 5L0-6L4 5M-2.6 1.6H2.6" transform="translate(-16.5 -24)"/><path d="M-4 5L0-6L4 5M-2.6 1.6H2.6" transform="rotate(180) translate(-16.5 -24)"/></g><path d="M0 12C-4 7-12 2-12-4C-12-10-4-11 0-5C4-11 12-10 12-4C12 2 4 7 0 12Z" fill="#c4203a"/></g>
+    <g transform="translate(38 50) rotate(-9)"><rect x="-24" y="-34" width="48" height="68" rx="6" fill="#0006" transform="translate(1.5 2.5)"/><rect x="-24" y="-34" width="48" height="68" rx="6" fill="url(#g-paper)" stroke="#0004"/><g fill="none" stroke="#1b2436" stroke-width="2.4" stroke-linejoin="round"><path d="M-4 5L0-6L4 5M-2.6 1.6H2.6" transform="translate(-16.5 -24)"/><path d="M-4 5L0-6L4 5M-2.6 1.6H2.6" transform="rotate(180) translate(-16.5 -24)"/></g><path d="M0-17C4-9 15-4 15 5C15 12 6 14 2.2 8.5C2.5 13 4 16 6 18H-6C-4 16-2.5 13-2.2 8.5C-6 14-15 12-15 5C-15-4-4-9 0-17Z" fill="#1b2436"/></g>
+  </symbol>
+  <symbol id="p-vault" viewBox="0 0 100 100">
+    <path d="M20 86h16v8H20zM64 86h16v8H64z" fill="#3b4152"/>
+    <rect x="9" y="9" width="82" height="80" rx="9" fill="url(#g-steel)" stroke="#2b3040" stroke-width="2"/>
+    <rect x="16" y="16" width="68" height="66" rx="5" fill="#566074" stroke="#39415260" stroke-width="2"/>
+    <path d="M80 30h8v12h-8zM80 56h8v12h-8z" fill="url(#g-gold)" stroke="#6b430a"/>
+    <circle cx="49" cy="51" r="29" fill="#0005"/><circle cx="48" cy="49" r="29" fill="url(#g-steel)" stroke="#2b3040" stroke-width="2"/>
+    <circle cx="48" cy="49" r="20" fill="#7d879c" stroke="#4d566a" stroke-width="2"/>
+    <g fill="#3f475a"><circle cx="70.7" cy="58.4" r="1.9"/><circle cx="57.4" cy="71.7" r="1.9"/><circle cx="38.6" cy="71.7" r="1.9"/><circle cx="25.3" cy="58.4" r="1.9"/><circle cx="25.3" cy="39.6" r="1.9"/><circle cx="38.6" cy="26.3" r="1.9"/><circle cx="57.4" cy="26.3" r="1.9"/><circle cx="70.7" cy="39.6" r="1.9"/></g>
+    <g transform="translate(48 49) rotate(20)" stroke-linecap="round" fill="none"><path d="M-16 0H16M0-16V16" stroke="#6b430a" stroke-width="6.5"/><circle r="10" stroke="#6b430a" stroke-width="6"/><path d="M-16 0H16M0-16V16" stroke="url(#g-gold)" stroke-width="4"/><path d="M-16 0h32" stroke="#f0b429" stroke-width="4"/><path d="M0-16v32" stroke="#f0b429" stroke-width="4"/><circle r="10" stroke="url(#g-gold)" stroke-width="4"/><circle r="4.5" fill="#ffe39a" stroke="#6b430a"/></g>
+  </symbol>
+</svg>
 <i id="textSize" aria-hidden="true">x</i>
 <script src="js/engine.js"></script>
 <script src="js/version.js"></script>

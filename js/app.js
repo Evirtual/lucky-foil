@@ -3,6 +3,7 @@ const E = Engine;
 const KEY = 'luckyFoil5', START = 500000;              // cents: 5,000.00
 const TEST = new URLSearchParams(location.search).has('test');
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const calmly = () => fast || RM.matches;                // no motion: reduced motion, or a test in a hurry
 const $ = id => document.getElementById(id);
 const fmt = E.fmt;
 const seed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] || 1; };
@@ -10,7 +11,9 @@ const pct = x => (x * 100).toFixed(2) + '%';
 // your own return can be huge after a big win: from 1,000% on, whole percents with separators, so the column fits a phone
 const pctRes = x => x >= 10 ? Math.round(x * 100).toLocaleString('en-US') + '%' : pct(x);
 const oneIn = x => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: '\u2660\uFE0F', vault: '\u{1F510}' };
+// two pictures are drawn (index.html), the others are emoji
+const pic = id => `<svg class="pic" aria-hidden="true"><use href="#p-${id}"/></svg>`;
+const ICON = { trio: '\u{1F352}', comet: '\u2604\uFE0F', pearl: '\u{1F41A}', lantern: '\u{1F3EE}', duel: pic('duel'), vault: pic('vault') };
 const SYM = { shell: '\u{1F41A}', fish: '\u{1F420}', crab: '\u{1F980}', anchor: '\u2693', star: '\u2B50', lantern: '\u{1F3EE}', moon: '\u{1F319}',
   chime: '\u{1F390}', blossom: '\u{1F338}', dragon: '\u{1F409}', crown: '\u{1F451}', gem: '\u{1F48E}', bell: '\u{1F514}', clover: '\u{1F340}',
   key: '\u{1F511}', bag: '\u{1F4B0}', ring: '\u{1F48D}', watch: '\u231A', hat: '\u{1F3A9}' };
@@ -37,7 +40,10 @@ function load() {
       if (x && ['n', 'spent', 'won', 'best'].every(k => okCents(x[k]))) S.stats[id] = { n: x.n, spent: x.spent, won: x.won, best: x.best };
     }
     if (s.tk) {
-      if (E.valid(s.tk) && typeof s.tk.paid === 'boolean') { S.tk = s.tk; S.tk.open = S.tk.open.map(Boolean); S.theme = S.tk.theme; }
+      if (E.valid(s.tk) && typeof s.tk.paid === 'boolean') { S.tk = s.tk; S.tk.open = S.tk.open.map(Boolean); S.theme = S.tk.theme;
+        // its foil and its strokes: a save from before 1.0.10 has neither
+        if (!FOILS.includes(S.tk.foil)) S.tk.foil = S.foil;
+        const st = S.tk.st; if (!Array.isArray(st) || !st.every(l => Array.isArray(l) && l.length % 2 === 1 && l.every(Number.isFinite))) S.tk.st = []; }
       else if (!s.tk.paid && E.T[s.tk.theme]) {
         // never lose a stake to a damaged save: the price goes back
         S.credit += E.T[s.tk.theme].price;
@@ -62,7 +68,7 @@ const shown = () => (S.tk && S.tk.theme === S.theme ? S.tk : null);    // the ti
 
 // ---------- sound ----------
 const SND = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
-let AC = null, noise = null, noiseGain = null;
+let AC = null, noise = null, noiseGain = null, noiseBuf = null;
 const BUF = {};
 // quiet as soon as the game is out of sight: another tab, another app, the screen off
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
@@ -90,9 +96,8 @@ function scratchSound(speed) {
   nap();
   try {
     if (!noise) {
-      const len = AC.sampleRate, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      noise = AC.createBufferSource(); noise.buffer = b; noise.loop = true;
+      if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      noise = AC.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true;
       const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.7;
       noiseGain = AC.createGain(); noiseGain.gain.value = 0;
       noise.connect(f).connect(noiseGain).connect(AC.destination); noise.start();
@@ -135,15 +140,22 @@ const LAYOUT = {
   duel: ['Dealer', 'dealer', 'Your cards', ...Array(6).fill('hand'), 'Bonus', 'bonus'],
   vault: ['Vault', 'vault', 'Find 3 keys', ...Array(12).fill('sym')],
 };
-let cv = null, cx = null, rects = [];
+let cv = null, cx = null, sx = null, rects = [];     // the foil, its brush, the brush of its shadow, and the spots
 function barcode(seed) {
   const r = E.rng32(seed || 7);
   let x = 0, bars = '';
   while (x < 96) { const w = 0.6 + Math.floor(r() * 3) * 0.7; if (r() < 0.55) bars += `<rect x="${x.toFixed(1)}" width="${w.toFixed(1)}" height="20"/>`; x += w + 0.5 + r() * 1.1; }
   return `<svg class="bc" viewBox="0 0 98 20" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
 }
-function buildTicket(anim) {
-  const t = T(), tk = shown(), el = $('ticket');
+function buildTicket(feed = false) {
+  const t = T(), tk = shown(), old = $('ticket');
+  let el = old;
+  if (feed) {
+    // the next ticket comes off the roll while the old one leaves: the old one keeps its print, not its names
+    el = document.createElement('div'); el.className = 'ticket'; el.id = 'ticket';
+    old.removeAttribute('id'); old.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    old.after(el);
+  }
   el.dataset.t = t.id;
   let i = 0;
   const spots = LAYOUT[t.id].map(c => {
@@ -152,51 +164,58 @@ function buildTicket(anim) {
     const col = cls[1] ? ` style="grid-column:${cls[1].slice(1)}"` : '';
     return `<div class="z ${cls[0]}${tk && tk.open[k] ? ' open' : ''}" data-i="${k}"${col}${tk && tk.open[k] ? '' : ' aria-hidden="true"'}>${zoneHTML(z)}</div>`;
   }).join('');
+  const sign = `<span class="sign" aria-hidden="true">${ICON[t.id]}</span>`;
   el.innerHTML = `<h2 class="tn">${t.name.toUpperCase()}</h2>
     <div class="tu"><b><small>Price</small> ${fmt(t.price)}</b><span><small>Win up to</small> ${fmt(t.top)}</span></div>
     <p class="tr">${t.rule}</p>
-    <div class="play${tk && !tk.paid ? ' live wait' : ''}" id="play">${spots}<span id="coin" aria-hidden="true"></span><canvas id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas><canvas id="flk" aria-hidden="true"></canvas></div>
+    <div class="play${tk ? tk.paid ? '' : ' live wait' : ' new'}" id="play"><span class="mark" aria-hidden="true">${ICON[t.id]}</span>${spots}<canvas class="cover" id="shade" aria-hidden="true"></canvas><canvas class="cover" id="foil" aria-label="${tk ? 'Scratch foil: rub anywhere to uncover' : 'Buy a ticket to scratch'}"></canvas><canvas class="cover" id="flk" aria-hidden="true"></canvas></div><canvas id="coin" width="1" height="1" aria-hidden="true"></canvas>
     <div class="tear" aria-hidden="true"></div>
-    <div class="stub">${barcode(tk ? tk.seed : 0)}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
+    <div class="stub">${sign}${barcode(tk ? tk.seed : 0)}${sign}<div class="tf"><span>${tk ? 'No. ' + E.serial(tk) : 'Free play'}</span><span>&middot;</span><span>No cash value</span></div></div>`;
   // spots of one kind keep the same lines: one with no amount (a key among prizes) holds an empty line,
   // so its picture sits level with its neighbours' pictures
-  const zs = [...el.querySelectorAll('#play .z')];
+  const zs = [...el.querySelectorAll('.z')];
   for (const kind of new Set(zs.map(z => z.classList[1]))) {
     const same = zs.filter(z => z.classList[1] === kind);
     if (same.some(z => z.querySelector('.v'))) same.forEach(z => { if (z.firstChild && !z.querySelector('.v')) z.insertAdjacentHTML('beforeend', '<b class="v ph" aria-hidden="true">0.00</b>'); });
   }
-  el.querySelectorAll('#play .e').forEach(e => { e.dataset.g = e.textContent; });   // the copy that carries the glow (css)
-  cv = $('foil'); cx = cv.getContext('2d');
+  el.querySelectorAll('.play .e').forEach(e => { e.dataset.g = e.textContent; });   // the copy that carries the glow (css)
+  cv = $('foil'); cx = cv.getContext('2d'); sx = $('shade').getContext('2d');
+  shreds = []; line = null; down = null; toolKey = ''; fitted = '';
   wireFoil();
   fit();
-  if (tk && tk.paid) markHits(false);
-  if (anim && !fast && !RM.matches) { el.classList.remove('print'); void el.offsetWidth; el.classList.add('print'); }
+  if (tk && tk.paid) lightAll();
+  return feed ? old : null;
 }
 // the biggest ticket that fits the space: as wide as the row of tickets and the buttons, and as tall as it
 // likes to be (width / 0.76); when the height runs short it gets a little squatter (down to width / 0.86,
 // the scratch area takes the difference) before it gets narrower
+let fitted = '', TW = 300;
 function fit() {
+  const root = document.documentElement;
   // the phone's text size setting scales every font and line height, but no box: print on a ticket must not outgrow it
-  document.documentElement.style.setProperty('--tz', 100 / ($('textSize').getBoundingClientRect().height || 100));
+  const tz = 100 / ($('textSize').getBoundingClientRect().height || 100);
+  if (tz !== fit.tz) root.style.setProperty('--tz', fit.tz = tz);
+  if (isHome()) return;
   const st = $('stage').getBoundingClientRect();
   if (!st.width) return;
   // the widest a ticket gets: 470px, more on a big screen (--tcap in css/fit.css)
-  const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tcap')) || 470;
-  const tw = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, cap)));
+  const cap = parseFloat(getComputedStyle(root).getPropertyValue('--tcap')) || 470;
+  const now = [st.width, st.height, tz, cap].join();
+  if (now === fitted) return;                           // this ticket is measured for this place already
+  fitted = now;
+  const tw = TW = Math.floor(Math.max(120, Math.min(st.width, st.height * 0.86, cap)));
   const th = Math.floor(Math.max(tw / 0.86, Math.min(st.height, tw / 0.6)));
-  document.documentElement.style.setProperty('--tw', tw + 'px');
-  document.documentElement.style.setProperty('--th', th + 'px');
+  root.style.setProperty('--tw', tw + 'px');
+  root.style.setProperty('--th', th + 'px');
   $('ticket').classList.toggle('tight', th < tw / 0.8);   // little height to spare: the parts sit closer
-  const tear = $('ticket').querySelector('.tear');
-  if (tear) $('ticket').style.setProperty('--ty', tear.offsetTop + 'px');
   fitSpots();
   sizeFoil();
 }
 // an amount wider than its spot (fonts differ between devices) gets smaller type, and so do all the others
 // of its kind on the ticket: every amount on a ticket is one size, and so is every big number
 function fitSpots() {
-  for (const sel of ['#play .z .v', '#play .z .big']) {
-    const els = [...document.querySelectorAll(sel)];
+  for (const sel of ['.z .v', '.z .big']) {
+    const els = [...$('play').querySelectorAll(sel)];
     els.forEach(v => { v.style.fontSize = ''; });
     let px = Infinity;
     for (const v of els) {
@@ -210,58 +229,85 @@ function fitSpots() {
   }
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
+
+// ---------- the foil ----------
+// The sheet is a canvas over the print. What is scratched is kept twice: as strokes on the ticket (S.tk.st), to draw them again after a
+// reload or on another screen shape, and as a grid of small cells (G), to know what is bare without reading the picture back.
+let G = null, rowsAt = [0, 1], shreds = [], line = null, toolKey = '';
+const TAU = Math.PI * 2, CARD_TILT = Math.PI / 4;
+const foilName = () => (shown() ? S.tk.foil : S.foil);
+const brushW = () => TW * dpr() * (S.brush === 'wide' ? 0.184 : 0.075);   // the card is held at a slant: straight across it clears 0.13
 function sizeFoil() {
   if (!cv) return;
-  // layout sizes, not getBoundingClientRect: the ticket may be mid-animation (scaled), and the foil must match it at rest
-  const play = $('play'), k = dpr();
-  const w = Math.max(1, Math.round(play.clientWidth * k)), h = Math.max(1, Math.round(play.clientHeight * k));
-  const box = el => ({ x: el.offsetLeft * k, y: el.offsetTop * k, w: el.offsetWidth * k, h: el.offsetHeight * k, el });
-  rects = [...play.querySelectorAll('.z')].map(box);
-  // keep what was already scratched when the size changes
-  let old = null;
-  if (cv.width > 1 && cv.dataset.painted && (cv.width !== w || cv.height !== h)) { old = document.createElement('canvas'); old.width = cv.width; old.height = cv.height; old.getContext('2d').drawImage(cv, 0, 0); }
-  else if (cv.width === w && cv.height === h && cv.dataset.painted) return;
-  cv.width = w; cv.height = h;
+  endLine(); down = null;                               // a stroke under way ends here: its points belong to the old size
+  // layout sizes, not getBoundingClientRect: the ticket may be on its way (scaled), and the foil must match it at rest
+  const play = $('play'), k = dpr(), w = Math.max(1, Math.round(play.clientWidth * k)), h = Math.max(1, Math.round(play.clientHeight * k));
+  rects = [...play.querySelectorAll('.z')].map(el => ({ x: el.offsetLeft * k, y: el.offsetTop * k, w: el.offsetWidth * k, h: el.offsetHeight * k }));
+  // an open spot is torn a little outside its own box, into the gap to the next row, so its edge never cuts a picture or an amount
+  for (const q of rects) {
+    let up = q.y, dn = h - q.y - q.h;
+    for (const o of rects) if (o.x < q.x + q.w && o.x + o.w > q.x) { if (o.y + o.h <= q.y + 1) up = Math.min(up, (q.y - o.y - o.h) / 2); else if (o.y >= q.y + q.h - 1) dn = Math.min(dn, (o.y - q.y - q.h) / 2); }
+    const most = q.h * .22; q.up = Math.max(0, Math.min(up, most)); q.dn = Math.max(0, Math.min(dn, most));
+  }
+  for (const c of [cv, sx.canvas, $('flk')]) { c.width = w; c.height = h; }
+  // rows of spots, top to bottom: a stroke is kept by the row it is in, so it finds its spot on any screen shape
+  const rows = [];
+  for (const q of rects) { const r = rows[rows.length - 1]; if (r && Math.abs(r[0] + r[1] - 2 * q.y - q.h) < q.h) { r[0] = Math.min(r[0], q.y); r[1] = Math.max(r[1], q.y + q.h); } else rows.push([q.y, q.y + q.h]); }
+  rowsAt = [0, ...rows.flat(), h]; for (let i = 1; i < rowsAt.length; i++) rowsAt[i] = Math.max(rowsAt[i], rowsAt[i - 1] + 0.5);
   paintFoil();
-  if (old) { cx.globalCompositeOperation = 'destination-in'; cx.drawImage(old, 0, 0, w, h); cx.globalCompositeOperation = 'source-over'; }
 }
-function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-function paintFoil() {
-  const tk = shown(), cs = getComputedStyle(document.documentElement), c = n => cs.getPropertyValue(n).trim();
-  const k = dpr(), tw = parseFloat(cs.getPropertyValue('--tw')) * k, W = cv.width, H = cv.height;
-  cx.clearRect(0, 0, W, H);
-  cv.classList.remove('gone');
-  cv.dataset.painted = '1';
-  // the spots stay hidden until foil covers them, so a new ticket never flashes its symbols
-  cv.parentElement?.classList.remove('wait');
-  if (tk && tk.paid) return;
-  const g = cx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, c('--fo1')); g.addColorStop(0.3, c('--fo2')); g.addColorStop(0.5, c('--fo3')); g.addColorStop(0.75, c('--fo2')); g.addColorStop(1, c('--fo4'));
-  cx.fillStyle = g; rr(cx, 0, 0, W, H, tw * 0.03); cx.fill();
-  cx.save(); cx.clip();
-  // diagonal sheen, like light on metal
+const toRow = y => { let i = 0; while (i < rowsAt.length - 2 && y > rowsAt[i + 1]) i++; return i + Math.max(0, Math.min(1, (y - rowsAt[i]) / (rowsAt[i + 1] - rowsAt[i]))); };
+const fromRow = v => { const i = Math.min(rowsAt.length - 2, Math.floor(v)); return rowsAt[i] + (v - i) * (rowsAt[i + 1] - rowsAt[i]); };
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+const foilColours = el => { const cs = getComputedStyle(el); return [1, 2, 3, 4].map(n => cs.getPropertyValue('--fo' + n).trim()); };
+// one sheet of plain foil: no lines between the spots and no words on it
+function paintSheet(g, W, H, tw, k, col) {
+  const f = g.createLinearGradient(0, 0, W, H);
+  f.addColorStop(0, col[0]); f.addColorStop(0.3, col[1]); f.addColorStop(0.5, col[2]); f.addColorStop(0.75, col[1]); f.addColorStop(1, col[3]);
+  g.save();
+  g.fillStyle = f; rr(g, 0, 0, W, H, tw * 0.03); g.fill(); g.clip();
   // brushed bands, then a bright sheen across: it reads as metal, not grey paper
-  const band = cx.createLinearGradient(0, 0, 0, H);
+  const band = g.createLinearGradient(0, 0, 0, H);
   for (let i = 0; i <= 12; i++) band.addColorStop(i / 12, i & 1 ? '#00000014' : '#ffffff10');
-  cx.fillStyle = band; cx.fillRect(0, 0, W, H);
+  g.fillStyle = band; g.fillRect(0, 0, W, H);
   for (const [at, a] of [[0.2, 0.55], [0.28, 0.25], [0.62, 0.4], [0.7, 0.18]]) {
-    const sh = cx.createLinearGradient(0, 0, W, H);
+    const sh = g.createLinearGradient(0, 0, W, H);
     sh.addColorStop(Math.max(0, at - 0.08), '#ffffff00'); sh.addColorStop(at, `rgba(255,255,255,${a})`); sh.addColorStop(Math.min(1, at + 0.08), '#ffffff00');
-    cx.fillStyle = sh; cx.fillRect(0, 0, W, H);
+    g.fillStyle = sh; g.fillRect(0, 0, W, H);
   }
   // grain
   for (let n = 0; n < W * H / (70 * k * k); n++) {
-    cx.fillStyle = Math.random() < 0.5 ? '#ffffff44' : '#00000020';
-    cx.fillRect(Math.random() * W, Math.random() * H, k, k);
+    g.fillStyle = Math.random() < 0.5 ? '#ffffff44' : '#00000020';
+    g.fillRect(Math.random() * W, Math.random() * H, k, k);
   }
-  // a printed pattern of the ticket's sign, tilted, across the sheet
+  // a printed pattern, tilted, across the sheet
   const step = tw * 0.12;
-  cx.fillStyle = '#00000016'; cx.font = `400 ${Math.round(tw * 0.05)}px Bungee, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-  cx.translate(W / 2, H / 2); cx.rotate(-0.35);
-  for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) cx.fillText((Math.round(y / step) & 1) ? '\u2605' : '\u25C6', x + ((Math.round(y / step) & 1) ? step * 0.8 : 0), y);
-  cx.setTransform(1, 0, 0, 1, 0, 0);
-  // one sheet of plain foil: no lines between the spots and no words on it
-  cx.restore();
+  g.fillStyle = '#00000016'; g.font = `400 ${Math.round(tw * 0.05)}px Bungee, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.translate(W / 2, H / 2); g.rotate(-0.35);
+  for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) { const odd = Math.round(y / step) & 1; g.fillText(odd ? '\u2605' : '\u25C6', x + (odd ? step * 0.8 : 0), y); }
+  g.restore();
+}
+// the last sheet is kept: the next ticket of the same foil and size starts with a copy
+let sheet = null, sheetKey = '';
+function paintFoil() {
+  const tk = shown(), k = dpr(), tw = TW * k, W = cv.width, H = cv.height, foil = foilName();
+  $('ticket').dataset.foil = foil;
+  cx.clearRect(0, 0, W, H); sx.clearRect(0, 0, W, H);
+  // the spots stay hidden until foil covers them, so a new ticket never flashes its symbols
+  $('play').classList.remove('wait');
+  const c = tw / 80, nx = Math.ceil(W / c), ny = Math.ceil(H / c);
+  G = { c, nx, ny, gone: new Uint8Array(nx * ny), zone: new Int8Array(nx * ny).fill(-1), all: rects.map(() => 0), bare: rects.map(() => 0) };
+  if (tk && tk.paid) return;
+  // a spot is counted by its middle: the outer tenth on each side is left out
+  rects.forEach((q, i) => {
+    for (let y = Math.floor((q.y + q.h * .1) / c); y <= (q.y + q.h * .9) / c && y < ny; y++) for (let x = Math.floor((q.x + q.w * .1) / c); x <= (q.x + q.w * .9) / c && x < nx; x++) { G.zone[y * nx + x] = i; G.all[i]++; }
+  });
+  const key = [foil, W, H, k].join();
+  if (key !== sheetKey) {
+    sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H;
+    paintSheet(sheet.getContext('2d'), W, H, tw, k, foilColours($('ticket'))); sheetKey = key;
+  }
+  cx.drawImage(sheet, 0, 0);
   if (!tk) {
     // not bought yet: a stamp across the middle
     cx.save(); cx.translate(W / 2, H / 2); cx.rotate(-0.12);
@@ -272,158 +318,307 @@ function paintFoil() {
     cx.lineWidth = Math.max(2, fs * 0.08); cx.strokeStyle = '#8a1230'; cx.stroke();
     cx.fillStyle = '#8a1230'; cx.fillText(tx, 0, fs * 0.06);
     cx.restore();
-  } else rects.forEach((q, i) => { if (tk.open[i]) clearSpot(q); });
+    return;
+  }
+  // what was scratched before: the same strokes again, and the spots already open
+  for (const [tool, ...p] of tk.st) {
+    const card = tool === 1, w = tw * (card ? 0.184 : 0.075);
+    let a = null;
+    for (let i = 0; i + 1 < p.length; i += 2) { const b = { x: p[i] / 1000 * W, y: fromRow(p[i + 1] / 1000) }; a = a || b; bare(a, b, w, card); scrape(cx, a, b, w, card, k); a = b; }
+  }
+  tk.open.forEach((o, i) => { if (o) clearSpot(i); });
+  shade(0, 0, W, H);
 }
-// take the foil off one spot, with a little margin and round corners
-const spotPath = q => { cx.beginPath(); cx.rect(q.x, q.y, q.w, q.h); };
-function clearSpot(q, alpha = 1) {
-  cx.save(); cx.globalCompositeOperation = 'destination-out'; cx.globalAlpha = alpha;
-  spotPath(q); cx.fill();
-  cx.restore();
+// the foil's shadow on the paper: its own shape, a little down and to the right, drawn under it. Only the part that changed is drawn
+let box = null;
+const touch = (x0, y0, x1, y1) => { if (!box) { box = [x0, y0, x1, y1]; requestAnimationFrame(shadeBox); } else { box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0); box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1); } };
+function shadeBox() { const b = box; box = null; if (b && sx) shade(...b); }
+function shade(x0, y0, x1, y1) {
+  const k = dpr(), dx = Math.round(1.2 * k), dy = Math.round(2 * k);
+  const x = Math.max(0, Math.floor(x0)), y = Math.max(0, Math.floor(y0)), w = Math.min(cv.width, Math.ceil(x1) + 3 * k) - x, h = Math.min(cv.height, Math.ceil(y1) + 3 * k) - y;
+  if (w <= 0 || h <= 0) return;
+  sx.save(); sx.beginPath(); sx.rect(x, y, w, h); sx.clip();
+  sx.clearRect(x, y, w, h); sx.drawImage(cv, x - dx, y - dy, w, h, x, y, w, h);
+  sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#000'; sx.fillRect(x, y, w, h);
+  sx.restore();
 }
-
-// ---------- scratching ----------
-let down = null, checkT = 0, unsaved = false;
-addEventListener('pagehide', () => { if (unsaved) { unsaved = false; save(); } });
-document.addEventListener('visibilitychange', () => { if (document.hidden && unsaved) { unsaved = false; save(); } }); const dirty = new Set();   // spots a stroke came near since the last check
-const brushW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) * dpr() * (S.brush === 'wide' ? 0.13 : 0.075);
-function pt(e) { const r = cv.getBoundingClientRect(), kx = cv.width / (r.width || 1), ky = cv.height / (r.height || 1); return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky, t: e.timeStamp || performance.now() }; }
-let flakeT = 0, flk = [], flkRun = false;
-// little bits of foil come off where the coin goes: 5 x 4 px chips of the foil's colours with a soft shadow, that fall,
-// spin and fade in 0.55 s (ease-in). They are drawn on their own canvas over the foil: as elements, three new ones
-// every 35 ms made Chrome restyle the page and re-time every running chip each frame: about a third of the main
-// thread's time while scratching, measured with the CPU slowed to a mid phone's.
-const easeIn = (() => { const bx = t => 3 * .42 * t * (1 - t) ** 2 + 3 * t * t * (1 - t) + t ** 3, by = t => 3 * t * t * (1 - t) + t ** 3;   // cubic-bezier(.42,0,1,1)
-  return x => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (bx(m) < x) lo = m; else hi = m; } return by((lo + hi) / 2); }; })();
-function flakes(x, y) {
-  if (fast || RM.matches) return;
-  const now = performance.now(); if (now - flakeT < 35) return; flakeT = now;
-  const c = $('flk'); if (!c) return;
-  const k = dpr(), ox = cv.offsetLeft, oy = cv.offsetTop, cs = getComputedStyle(document.documentElement);
-  const f1 = cs.getPropertyValue('--fo1').trim(), f2 = cs.getPropertyValue('--fo2').trim();
-  for (let i = 0; i < 3; i++) flk.push({ c, t0: now, x: ox + x / k, y: oy + y / k, f1, f2,
-    dx: +(Math.random() * 40 - 20).toFixed(1), dy: +(14 + Math.random() * 26).toFixed(1), r: (Math.random() * 540 - 270 | 0) * Math.PI / 180 });
-  if (!flkRun) { flkRun = true; requestAnimationFrame(drawFlakes); }
+// torn outlines, one unit across, made once: round ones for the coin's edge, long ones for the card's
+const torn = (n, across, jag) => Array.from({ length: 6 }, (_, s) => {
+  const r = E.rng32(s * 7 + 3), p = new Path2D();
+  for (let i = 0; i < n; i++) {
+    const a = (i + (r() - .5) * .7) / n * TAU, q = .5 * (1 - jag / 2 + r() * jag), x = Math.cos(a), y = Math.sin(a), m = across < 1 ? 1 / Math.max(Math.abs(x), Math.abs(y)) : 1;
+    p[i ? 'lineTo' : 'moveTo'](x * q * m, y * q * m * across);
+  }
+  p.closePath(); return p;
+});
+const BITES = torn(15, 1, .34), COMBS = torn(22, .2, .16);
+// one stroke of the coin or the card on a sheet: a thin light rim where the foil lifts, then the foil comes off
+function scrape(g, a, b, w, card, k) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / (w * .26))), at = [];
+  for (let i = 1; i <= n; i++) {
+    const f = i / n, r = card ? CARD_TILT + (Math.random() < .5 ? Math.PI : 0) : Math.random() * TAU, c = Math.cos(r) * w, s = Math.sin(r) * w;
+    at.push([(card ? COMBS : BITES)[Math.random() * 6 | 0], c, s, a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f]);
+  }
+  g.save();
+  g.globalCompositeOperation = 'source-atop'; g.strokeStyle = '#ffffffc0'; g.lineWidth = 3.2 * k / w;
+  for (const [p, c, s, x, y] of at) { g.setTransform(c, s, -s, c, x, y); g.stroke(p); }
+  g.globalCompositeOperation = 'destination-out';
+  for (const [p, c, s, x, y] of at) { g.setTransform(c, s, -s, c, x, y); g.fill(p); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.beginPath();
+  if (card) { const u = w * .47 * Math.SQRT1_2; g.moveTo(a.x - u, a.y - u); g.lineTo(a.x + u, a.y + u); g.lineTo(b.x + u, b.y + u); g.lineTo(b.x - u, b.y - u); g.fill(); }
+  else { g.lineCap = 'round'; g.lineWidth = w * .84; g.moveTo(a.x, a.y); g.lineTo(b.x + .01, b.y); g.stroke(); }
+  g.restore();
 }
-// one chip, drawn once per foil and screen: a canvas blur for every chip on every frame kept the graphics chip busy
-const chips = new Map();
-function chip(f1, f2, K) {
-  const key = f1 + f2 + K; let o = chips.get(key);
+// the cells a stroke lays bare; returns how many were still covered
+const REACH = new Map();
+function reach(w, card, c) {
+  const key = w + ',' + card + ',' + c; let o = REACH.get(key);
   if (!o) {
-    o = document.createElement('canvas'); o.width = Math.ceil(11 * K); o.height = Math.ceil(10 * K);
-    const g = o.getContext('2d'); g.scale(o.width / 11, o.height / 10); g.translate(5.5, 5);
-    // as the element: 5 x 4 px, round corners of 1px, the foil's two colours at 135deg, box-shadow 0 1px 1px #0005
-    g.shadowColor = '#0005'; g.shadowBlur = K; g.shadowOffsetY = K;
-    const gr = g.createLinearGradient(-2.25, -2.25, 2.25, 2.25); gr.addColorStop(0, f1); gr.addColorStop(1, f2);
-    g.fillStyle = gr; g.beginPath(); g.roundRect(-2.5, -2, 5, 4, 1); g.fill();
-    chips.set(key, o);
+    o = []; const R = Math.ceil(w / 2 / c);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const u = Math.abs(x + y) * c * Math.SQRT1_2, v = Math.abs(y - x) * c * Math.SQRT1_2; if (card ? u <= w * .48 && v <= Math.max(w * .09, c * .71) : Math.hypot(x, y) * c <= w * .46) o.push([x, y]); }
+    if (REACH.size > 8) REACH.clear();
+    REACH.set(key, o);
   }
   return o;
 }
-function drawFlakes(now) {
-  const c = $('flk'), K = window.devicePixelRatio || 1;   // full screen sharpness, as the chips had as elements
-  flk = flk.filter(f => f.c === c && now - f.t0 < 550);
-  if (c) {
-    const w = Math.round(c.clientWidth * K), h = Math.round(c.clientHeight * K);
-    const g = c.getContext('2d');
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else g.clearRect(0, 0, w, h);
-    for (const f of flk) {
-      const e = easeIn(Math.max(0, now - f.t0) / 550), a = f.r * e, cx0 = f.x + 2.5 + f.dx * e, cy0 = f.y + 2 + f.dy * e;
-      // as the element did: placed by its top-left corner, turned about its centre, its shadow 1px under it as it turns
-      g.setTransform(K, 0, 0, K, cx0 * K, cy0 * K); g.rotate(a);
-      g.globalAlpha = 1 - e; g.drawImage(chip(f.f1, f.f2, K), -5.5, -5, 11, 10);
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+function bareCell(x, y) {
+  if (x < 0 || y < 0 || x >= G.nx || y >= G.ny) return 0;
+  const i = y * G.nx + x; if (G.gone[i]) return 0;
+  G.gone[i] = 1; const z = G.zone[i]; if (z >= 0) G.bare[z]++;
+  return 1;
+}
+function bare(a, b, w, card) {
+  const c = G.c, o = reach(w, card, c), n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / c));
+  let fresh = 0, lx = NaN, ly = NaN;
+  for (let i = 0; i <= n; i++) {
+    const x = Math.floor((a.x + (b.x - a.x) * i / n) / c), y = Math.floor((a.y + (b.y - a.y) * i / n) / c);
+    if (x === lx && y === ly) continue;
+    lx = x; ly = y;
+    for (const [dx, dy] of o) fresh += bareCell(x + dx, y + dy);
   }
-  if (flk.length) requestAnimationFrame(drawFlakes); else flkRun = false;
+  return fresh;
+}
+// the uneven outline of an open spot, the same each time it is drawn
+function spotPath(i) {
+  const q = rects[i], r = E.rng32((S.tk.seed ^ (i + 1) * 2654435761) >>> 0), p = new Path2D(), nx = 9, ny = 6, j = q.w * .04, pts = [];
+  const out = (n, d) => d * (n && n < nx - 1 ? .45 + r() * .55 : r() * .3), inn = () => r() * j;      // less at the corners: they are torn round
+  for (let n = 0; n < nx; n++) pts.push([q.x + q.w * (n + .3 + r() * .4) / nx, q.y - out(n, q.up)]);
+  for (let n = 0; n < ny; n++) pts.push([q.x + q.w - inn(), q.y + q.h * (n + .3 + r() * .4) / ny]);
+  for (let n = nx; n--;) pts.push([q.x + q.w * (n + .3 + r() * .4) / nx, q.y + q.h + out(n, q.dn)]);
+  for (let n = ny; n--;) pts.push([q.x + inn(), q.y + q.h * (n + .3 + r() * .4) / ny]);
+  pts.forEach((m, n) => p[n ? 'lineTo' : 'moveTo'](...m)); p.closePath();
+  return p;
+}
+function clearSpot(i) {
+  const q = rects[i], p = spotPath(i), k = dpr(), c = G.c;
+  cx.save();
+  cx.globalCompositeOperation = 'source-atop'; cx.strokeStyle = '#ffffffc0'; cx.lineWidth = 3 * k; cx.lineJoin = 'round'; cx.stroke(p);
+  cx.globalCompositeOperation = 'destination-out'; cx.fill(p);
+  cx.restore();
+  for (let y = Math.floor(q.y / c); y < (q.y + q.h) / c; y++) for (let x = Math.floor(q.x / c); x < (q.x + q.w) / c; x++) bareCell(x, y);
+}
+const CRUMBLE = 300;
+// foil crumbles away piece by piece from the edges of what is bare: the last bits of an open spot, or (i = -1) all that is left of the sheet
+function crumble(i, ms = CRUMBLE) {
+  const all = i < 0, q = all ? { x: 0, y: 0, w: cv.width, h: cv.height } : { x: rects[i].x, y: rects[i].y - rects[i].up, w: rects[i].w, h: rects[i].h + rects[i].up + rects[i].dn }, c = G.c, g = G, my = cv, s = c * 2.6;
+  const x0 = Math.max(0, Math.floor(q.x / c)), x1 = Math.min(g.nx - 1, Math.floor((q.x + q.w) / c)), y0 = Math.max(0, Math.floor(q.y / c)), y1 = Math.min(g.ny - 1, Math.floor((q.y + q.h) / c));
+  const W = x1 - x0 + 1, dist = new Int16Array(W * (y1 - y0 + 1)).fill(-1), todo = [], left = [], t0 = performance.now(), edge = all ? null : spotPath(i);
+  const end = () => { if (all) { cx.clearRect(0, 0, cv.width, cv.height); sx.clearRect(0, 0, cv.width, cv.height); } else { clearSpot(i); touch(q.x, q.y, q.x + q.w, q.y + q.h); } };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.gone[y * g.nx + x]) { dist[(y - y0) * W + x - x0] = 0; todo.push(x, y); }
+  for (let n = 0; n < todo.length; n += 2) {
+    const x = todo[n], y = todo[n + 1], d = dist[(y - y0) * W + x - x0];
+    if (d) left.push([x, y, d + Math.random() * (all ? 5 : 1.5)]);
+    for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (u >= x0 && u <= x1 && v >= y0 && v <= y1 && dist[(v - y0) * W + u - x0] < 0) { dist[(v - y0) * W + u - x0] = d + 1; todo.push(u, v); }
+  }
+  if (!left.length) { end(); return; }
+  left.sort((a, b) => a[2] - b[2]);
+  const far = left[left.length - 1][2];
+  let n = 0;
+  const step = now => {
+    if (my !== cv || g !== G) return;                   // another ticket or another size: it is drawn open there
+    const f = Math.min(1, Math.max(0, now - t0) / ms);
+    cx.save(); if (edge) cx.clip(edge);
+    cx.globalCompositeOperation = 'destination-out';
+    for (; n < left.length && left[n][2] <= f * far; n++) {
+      const [x, y] = left[n], px = (x + .5) * c, py = (y + .5) * c;
+      cx.setTransform(s, 0, 0, s, px, py); cx.fill(BITES[n % 6]);
+      if (n % (all ? 110 : 26) === 5) shred(px, py, 0, 20);
+    }
+    cx.restore();
+    shade(q.x - s, q.y - s, q.x + q.w + s, q.y + q.h + s);      // in this same frame: a shadow one frame late shows as dark spots
+    if (f === 1) end(); else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ---------- shreds ----------
+// Thin curls of foil: pushed off by the tool, they slide down the ticket, lie at the bottom of the foil, and are blown away when the
+// ticket is done. Drawn on their own canvas, and only while one moves.
+const CURLS = new Map();
+function curl(foil, n, K) {
+  const key = foil + n + K; let o = CURLS.get(key);
+  if (!o) {
+    const col = foilColours($('ticket')), l = [3.4, 4.6, 5.6, 2.4][n], u = l + 5;
+    o = document.createElement('canvas'); o.width = o.height = Math.ceil(2 * u * K);
+    const g = o.getContext('2d'); g.scale(K, K); g.translate(u, u); g.lineCap = 'round';
+    const bow = [1.4, 2.4, 1.6, .8][n], path = (dy, c, w) => { g.beginPath(); g.moveTo(-l, dy); g.quadraticCurveTo(-l * .1, -bow * 2 + dy, l, dy + (n & 1)); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+    path(1.6, '#0005', 3); path(.6, col[3], 3.2); path(0, col[1], 2.8); path(-.5, col[0], 1.2);
+    CURLS.set(key, o);
+  }
+  return o;
+}
+let curlRun = false, curlT = 0, owed = 0;
+function shred(x, y, dx, dy) {                           // canvas pixels, and the push in css pixels a second
+  if (calmly() || shreds.length > 110) return;
+  const k = dpr();
+  shreds.push({ x: x / k, y: y / k, vx: dx + (Math.random() - .5) * 70, vy: dy - Math.random() * 40, a: Math.random() * TAU, va: (Math.random() - .5) * 14, n: Math.random() * 4 | 0, lie: false });
+  if (!curlRun) { curlRun = true; curlT = 0; requestAnimationFrame(drawShreds); }
+}
+function drawShreds(now) {
+  const c = $('flk'), K = dpr(), w = c.width / K, h = c.height / K, g = c.getContext('2d'), dt = Math.min(.05, curlT ? (now - curlT) / 1000 : .016), foil = foilName();
+  curlT = now; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  let move = false;
+  const heap = drawShreds.heap; heap.fill(0);
+  for (const s of shreds) if (s.lie) heap[Math.max(0, Math.min(23, s.x / w * 24 | 0))]++;
+  shreds = shreds.filter(s => s.y < h + 14 && s.x > -14 && s.x < w + 14);
+  for (const s of shreds) {
+    if (!s.lie) {
+      move = true;
+      s.vy = Math.min(s.off ? 900 : 420, s.vy + 900 * dt); s.vx *= 1 - 1.5 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.a += s.va * dt;
+      if (!s.off) {
+        s.x = Math.max(4, Math.min(w - 4, s.x));
+        const at = Math.min(23, s.x / w * 24 | 0), floor = h - 2.5 - Math.min(3, heap[at]) * 1.6;
+        if (s.y >= floor) { if (heap[at] > 5) s.off = true; else { s.y = floor; s.lie = true; s.a = Math.round(s.a / Math.PI) * Math.PI + (Math.random() - .5) * .5; heap[at]++; } }
+      }
+    }
+    const o = curl(foil, s.n, K), co = Math.cos(s.a), si = Math.sin(s.a);
+    g.setTransform(co, si, -si, co, s.x * K, s.y * K); g.drawImage(o, -o.width / 2, -o.height / 2);
+  }
+  if (move) requestAnimationFrame(drawShreds); else curlRun = false;
+}
+drawShreds.heap = new Uint8Array(24);
+function blowShreds() {
+  for (const s of shreds) { s.lie = false; s.off = true; s.vx = (s.x > (cv.width / dpr()) / 2 ? 1 : -1) * (200 + Math.random() * 420); s.vy = -60 - Math.random() * 160; s.va = (Math.random() - .5) * 20; }
+  if (shreds.length && !curlRun) { curlRun = true; curlT = 0; requestAnimationFrame(drawShreds); }
+}
+
+// ---------- coins and tools, drawn ----------
+// one coin for everything: under your finger, in the Menu, from a win to your credit and in the rain of a big one
+function coinFace(g, r) {
+  const gr = g.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r); gr.addColorStop(0, '#fff6b8'); gr.addColorStop(.5, '#ffc21a'); gr.addColorStop(1, '#a85a00');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  g.strokeStyle = '#7a3f00'; g.lineWidth = r * .09; g.beginPath(); g.arc(0, 0, r * .955, 0, TAU); g.stroke();
+  g.strokeStyle = '#ffe58a'; g.lineWidth = r * .07; g.beginPath(); g.arc(0, 0, r * .76, 0, TAU); g.stroke();
+  const star = (dy, c) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - TAU / 4, q = r * (i & 1 ? .27 : .6); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q + dy); } g.closePath(); g.fill(); };
+  star(r * .05, '#fff1b0'); star(-r * .02, '#9a5a05');
+}
+// the coin turned by `a` about its upright axis: a face as narrow as it looks, and its edge beside it
+function coinTurned(g, r, a) {
+  const f = Math.max(.05, Math.abs(Math.cos(a))), e = r * .15 * Math.sin(a) * Math.sign(Math.cos(a) || 1);
+  g.fillStyle = '#8a4b00'; g.beginPath(); g.ellipse(e, 0, r * f, r, 0, 0, TAU); g.fill(); g.fillRect(Math.min(e, -e), -r, Math.abs(2 * e), 2 * r);
+  g.save(); g.translate(-e, 0); g.scale(f, 1); coinFace(g, r); g.restore();
+}
+// the tool in a square of s pixels. The point that touches the foil is at (.24, .66) for the coin, (.42, .62) for the card (TIP)
+const TIP = { coin: [.24, .66], wide: [.42, .62] };
+function drawTool(g, tool, s) {
+  g.save(); g.shadowColor = '#0008'; g.shadowBlur = s * .05; g.shadowOffsetY = s * .04;
+  if (tool === 'coin') {
+    const R = s * .36, q = .5;
+    g.translate(s * .54, s * .46); g.rotate(-.6);
+    g.fillStyle = '#8a4b00'; g.beginPath(); g.ellipse(0, R * .16, R, R * q, 0, 0, TAU); g.fill(); g.shadowColor = 'transparent';
+    g.fillRect(-R, 0, 2 * R, R * .16); g.scale(1, q); coinFace(g, R);
+  } else {
+    // a plastic card held on its short edge, leaning away to the upper right
+    const L = s * .6, u = L / 2 * Math.SQRT1_2;
+    g.translate(s * .42, s * .62); g.transform(1, 1, .62, -.62, 0, 0);   // x runs along the edge on the foil, y up the card
+    const gr = g.createLinearGradient(-u, 0, u, u * 2.2); gr.addColorStop(0, '#5a7bff'); gr.addColorStop(1, '#7a2fd0');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(-u, 0, 2 * u, u * 2.1, u * .22); g.fill(); g.shadowColor = 'transparent';
+    g.fillStyle = '#ffffff66'; g.fillRect(-u, 0, 2 * u, u * .13);
+    g.fillStyle = '#1b1530'; g.fillRect(-u, u * 1.5, 2 * u, u * .34);
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.roundRect(-u * .66, u * .62, u * .5, u * .5, u * .1); g.fill();
+  }
+  g.restore();
+}
+// the tool under your finger: its edge is where you rub, the rest leans away up and to the right, so the spot stays in view
+function showTool(p) {
+  const el = $('coin'), k = dpr();
+  if (!p) { el.classList.remove('on'); return; }
+  const s = Math.round(TW * (S.brush === 'wide' ? .27 : .13)), key = S.brush + s + k;
+  if (key !== toolKey) { toolKey = key; el.width = el.height = s * k; el.style.width = el.style.height = s + 'px'; drawTool(el.getContext('2d'), S.brush, s * k); }
+  const [tx, ty] = TIP[S.brush], pl = $('play');         // on the ticket, not in the play area: there its edge would cut the tool
+  el.style.transform = `translate(${(pl.offsetLeft + p.x / k - tx * s).toFixed(1)}px,${(pl.offsetTop + p.y / k - ty * s).toFixed(1)}px)`;
+  el.classList.add('on');
+}
+
+// ---------- scratching ----------
+let down = null, unsaved = false;
+const keep = () => { if (unsaved) { unsaved = false; endLine(); save(); } };
+addEventListener('pagehide', keep);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
+function pt(e, r = cv.getBoundingClientRect()) { return { x: (e.clientX - r.left) * cv.width / (r.width || 1), y: (e.clientY - r.top) * cv.height / (r.height || 1), t: e.timeStamp || performance.now() }; }
+// a stroke is kept as points a third of the tool apart, and only where it took foil off: rubbing bare paper adds nothing
+const put = p => line.push(Math.round(p.x / cv.width * 1000), Math.round(toRow(p.y) * 1000));
+function endLine() { if (line && line.end) put(line.end); if (line) delete line.end; line = null; }
+function record(a, b, w, fresh) {
+  if (!fresh) { endLine(); return; }
+  const st = S.tk.st;
+  if (!line) { if (st.length > 1500) return; line = [S.brush === 'wide' ? 1 : 0]; st.push(line); put(a); line.last = a; }
+  if (Math.hypot(b.x - line.last.x, b.y - line.last.y) >= w * .3) { put(b); line.last = b; line.end = null; } else line.end = b;
+  unsaved = true;
 }
 function rub(a, b) {
-  const w = brushW();
-  // the stroke, its round end and its bites reach at most 0.8 of the brush past the line
-  { const m = w * 0.8, x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, y0 = Math.min(a.y, b.y) - m, y1 = Math.max(a.y, b.y) + m;
-    for (let i = 0; i < rects.length; i++) { const q = rects[i]; if (q.x < x1 && q.x + q.w > x0 && q.y < y1 && q.y + q.h > y0) dirty.add(i); } }
-  flakes(b.x, b.y);
-  cx.save();
-  cx.globalCompositeOperation = 'destination-out';
-  cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.lineWidth = w;
-  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x + 0.01, b.y); cx.stroke();
-  // a coin leaves a ragged edge: a few small bites around the stroke
-  const d = Math.hypot(b.x - a.x, b.y - a.y), n = 2 + Math.min(10, d / (w * 0.3));
-  for (let i = 0; i < n; i++) {
-    const f = Math.random(), ang = Math.random() * Math.PI * 2, rad = w * (0.45 + Math.random() * 0.18);
-    cx.beginPath(); cx.arc(a.x + (b.x - a.x) * f + Math.cos(ang) * rad, a.y + (b.y - a.y) * f + Math.sin(ang) * rad, w * (0.06 + Math.random() * 0.1), 0, 7); cx.fill();
-  }
-  cx.restore();
+  const w = brushW(), card = S.brush === 'wide', fresh = bare(a, b, w, card), m = w * .65;
+  scrape(cx, a, b, w, card, dpr());
+  touch(Math.min(a.x, b.x) - m, Math.min(a.y, b.y) - m, Math.max(a.x, b.x) + m, Math.max(a.y, b.y) + m);
+  record(a, b, w, fresh);
+  // the foil that came off is pushed ahead of the tool
+  owed += fresh;
+  for (const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; owed > 60; owed -= 60) shred(b.x, b.y, (b.x - a.x) / d * 90, (b.y - a.y) / d * 60);
 }
 function wireFoil() {
-  cv.addEventListener('pointerdown', e => {
+  const my = cv;
+  my.addEventListener('pointerdown', e => {
     if (!inPlay() || busy) { if (!inPlay()) setMsg(S.credit >= T().price ? `Press Buy to get a ${T().name} ticket for ${fmt(T().price)}` : notEnough(), ''); return; }
-    e.preventDefault();
-    try { cv.setPointerCapture(e.pointerId); } catch {}
-    down = pt(e); rub(down, down);
+    e.preventDefault(); still();                        // a finger on a ticket still on its way: it is there at once
+    try { my.setPointerCapture(e.pointerId); } catch {}
+    down = pt(e); rub(down, down); showTool(down); check();
   });
-  cv.addEventListener('pointermove', e => {
-    if (!down || !inPlay()) return;
-    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    for (const ev of evs.length ? evs : [e]) { const p = pt(ev); rub(down, p); scratchSound(Math.hypot(p.x - down.x, p.y - down.y) / Math.max(4, p.t - down.t)); down = p; }
-    const now = performance.now();
-    if (now - checkT > 110) { checkT = now; check(); }
+  my.addEventListener('pointermove', e => {
+    if (!down || my !== cv || !inPlay()) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [], r = cv.getBoundingClientRect();
+    for (const ev of evs.length ? evs : [e]) { const p = pt(ev, r); rub(down, p); scratchSound(Math.hypot(p.x - down.x, p.y - down.y) / Math.max(4, p.t - down.t)); down = p; }
+    showTool(down);
+    check();
   });
-  const up = () => { if (!down) return; down = null; scratchQuiet(); check(); if (unsaved) { unsaved = false; save(); } };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+  const up = () => { if (!down || my !== cv) return; down = null; showTool(null); scratchQuiet(); keep(); };
+  my.addEventListener('pointerup', up); my.addEventListener('pointercancel', up); my.addEventListener('lostpointercapture', up);
 }
-// a spot counts as uncovered once most of its foil is gone; then it clears completely
+// a spot counts as uncovered once most of its foil is gone; its last bits then crumble away
 function check() {
   const tk = shown();
   if (!tk || tk.paid) return;
   let opened = 0;
-  for (const i of [...dirty]) {
-    const q = rects[i]; if (!q || tk.open[i]) continue;
-    const ix = Math.round(q.x + q.w * 0.1), iy = Math.round(q.y + q.h * 0.1), iw = Math.max(1, Math.round(q.w * 0.8)), ih = Math.max(1, Math.round(q.h * 0.8));
-    const d = cx.getImageData(ix, iy, iw, ih).data;
-    let clear = 0, all = 0;
-    const step = Math.max(1, Math.floor(Math.min(iw, ih) / 16));
-    for (let y = 0; y < ih; y += step) for (let x = 0; x < iw; x += step) { all++; if (d[(y * iw + x) * 4 + 3] < 60) clear++; }
-    if (clear / all >= 0.55) { openZone(i); opened++; }
-  }
-  dirty.clear();
+  G.bare.forEach((n, i) => { if (!tk.open[i] && n >= G.all[i] * .55) { openZone(i); opened++; } });
   if (opened) { play('tick', 0.35); if (tk.open.every(Boolean)) finish(); else { unsaved = true; message(); note = ''; noteTone = ''; } }
 }
-function openZone(i, wipe = false) {
-  const tk = S.tk, q = rects[i];
-  tk.open[i] = true;
+function openZone(i) {
+  S.tk.open[i] = true;
   const z = $('play').querySelector(`.z[data-i="${i}"]`);
-  if (z) { z.removeAttribute('aria-hidden'); z.classList.add('open'); }
-  if (!q) return Promise.resolve();
-  if (!wipe || fast || RM.matches) { clearSpot(q); return Promise.resolve(); }
-  // a soft fade, and the spot rises a little as it shows
-  if (z) { z.classList.remove('rise'); void z.offsetWidth; z.classList.add('rise'); }
-  return new Promise(res => {
-    const t0 = performance.now(), dur = 320, ease = f => 1 - (1 - f) ** 2;
-    let done = 0;
-    const step = now => {
-      const f = Math.min(1, (now - t0) / dur), was = 1 - ease(done), left = 1 - ease(f);
-      clearSpot(q, was > 0 ? 1 - left / was : 1);          // take away just enough to leave (1 - ease) of the foil
-      done = f;
-      if (f < 1) requestAnimationFrame(step); else { clearSpot(q); res(); }
-    };
-    requestAnimationFrame(step);
-  });
+  z.removeAttribute('aria-hidden'); z.classList.add('open');
+  if (calmly()) { clearSpot(i); touch(0, 0, cv.width, cv.height); } else { crumble(i); stir(z); }
 }
-const wait = ms => new Promise(r => setTimeout(r, ms));
-// Reveal all: a coin zig-zags over a spot, scratching for real (same strokes, sound and flakes as your finger)
+// Reveal all: the tool zig-zags over a spot, scratching for real (same strokes, sound and shreds as your finger)
 function autoScratch(q, dur) {
-  const w = brushW(), rows = Math.max(2, Math.ceil(q.h / (w * 0.7))), pts = [];
+  const w = brushW() * (S.brush === 'wide' ? .7 : 1), rows = Math.max(2, Math.ceil(q.h / (w * 0.7))), pts = [];
   for (let r = 0; r <= rows; r++) pts.push({ x: q.x + q.w * (r & 1 ? 0.9 : 0.1), y: q.y + q.h * (0.08 + 0.84 * r / rows) });
   const seg = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y)), total = seg.reduce((a, b) => a + b, 0);
   const at = d => { let i = 0; while (i < seg.length - 1 && d > seg[i]) d -= seg[i++]; const f = Math.min(1, d / seg[i]); return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f }; };
-  const coin = $('coin'), k = dpr();
   return new Promise(res => {
     const t0 = performance.now(); let prev = pts[0];
     const step = now => {
-      const f = Math.min(1, (now - t0) / dur), cur = at(total * f);
-      rub(prev, cur); prev = cur; scratchSound(14);
-      if (coin) coin.style.transform = `translate(${cv.offsetLeft + cur.x / k}px,${cv.offsetTop + cur.y / k}px) translate(-50%,-50%) rotate(${(f * 50 - 25) | 0}deg)`;
+      const f = Math.min(1, Math.max(0, now - t0) / dur), cur = at(total * f);
+      rub(prev, cur); prev = cur; scratchSound(14); showTool(cur);
       if (f < 1) requestAnimationFrame(step); else res();
     };
     requestAnimationFrame(step);
@@ -431,79 +626,157 @@ function autoScratch(q, dur) {
 }
 async function revealAll() {
   if (!inPlay() || busy) return;
-  busy = true; render();
-  const tk = S.tk, left = tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
-  if (fast || RM.matches) left.forEach(i => openZone(i));
+  busy = true; note = 'Uncovering\u2026'; down = null; endLine(); render();
+  const left = S.tk.open.map((o, i) => o ? -1 : i).filter(i => i >= 0);
+  if (calmly()) left.forEach(i => openZone(i));
   else {
+    await arrived;                                      // a ticket still on its way is scratched once it lies still
     // spot by spot in reading order, about a second for the whole ticket
-    const per = Math.max(70, Math.min(170, 1000 / left.length)), coin = $('coin');
-    if (coin) coin.classList.add('on');
+    const per = Math.max(70, Math.min(170, 1000 / left.length));
     // each spot is kept as it uncovers, so a reload part-way keeps what Reveal all already showed
-    for (const i of left) { await autoScratch(rects[i], per); openZone(i); save(); play('tick', 0.18); }
-    if (coin) coin.classList.remove('on');
+    for (const i of left) { await autoScratch(rects[i], per); endLine(); openZone(i); save(); play('tick', 0.18); }
+    showTool(null);
     scratchQuiet();
   }
   busy = false;
   finish();
 }
+// what is left of the foil crumbles too, and the shreds are blown off the ticket
+const DROP = 420;
 function dropFoil() {
-  if (!cv) return;
-  if (fast || RM.matches) { cx.clearRect(0, 0, cv.width, cv.height); return; }
-  const c = cv;
-  c.classList.add('gone');
-  setTimeout(() => { if (c === cv && c.classList.contains('gone')) { cx.clearRect(0, 0, c.width, c.height); c.classList.remove('gone'); } }, 450);
+  if (calmly()) { cx.clearRect(0, 0, cv.width, cv.height); sx.clearRect(0, 0, cv.width, cv.height); return; }
+  crumble(-1, DROP);
+  setTimeout(blowShreds, DROP - 160);
 }
-function markHits(pulse) {
-  const tk = shown();
-  if (!tk) return;
-  const { hits } = E.score(tk);
-  $('play').querySelectorAll('.z').forEach(z => {
-    const hit = hits.includes(+z.dataset.i);
-    z.classList.toggle('hit', hit); z.classList.toggle('pulse', hit && pulse && !fast && !RM.matches);
-    z.classList.toggle('miss', !hit && hits.length > 0);
-  });
-  $('play').classList.remove('live');
+
+// ---------- pictures: each moves once as it is uncovered; later one at a time, now and then ----------
+function stir(z) { z.classList.add('mv'); setTimeout(() => z.classList.remove('mv'), 2700); }
+function life() {
+  setTimeout(() => {
+    const tk = shown();
+    if (tk && !busy && !down && !calmly() && !document.hidden && !isHome() && !$('menu').open && cel.hidden) {
+      // on a paid ticket only the winners keep a little life
+      const zs = $('play').querySelectorAll(tk.paid ? '.z.hit:not(.pulse)' : '.z.open:not(.mv)');
+      if (zs.length) stir(zs[Math.random() * zs.length | 0]);
+    }
+    life();
+  }, 3600 + Math.random() * 2000);
+}
+
+// ---------- the end of a ticket ----------
+// what wins together lights up together: a row, a number with its winning number, a card with the dealer's, the keys with the vault
+function winGroups(tk) {
+  const { hits } = E.score(tk), z = tk.zones, by = new Map(), add = (k, i) => by.set(k, [...(by.get(k) || []), i]);
+  for (const i of hits) {
+    const c = z[i];
+    if (tk.theme === 'lantern') { if (i < 12) add(i >> 2, i); else if (c.x > 1) add('x', i); }   // times 1 adds nothing: it stays plain
+    else if (tk.theme === 'comet' && c.k === 'win') add(hits.find(j => z[j].k === 'mine' && !z[j].star && z[j].n === c.n), i);
+    else if (tk.theme === 'duel' && i === 0) add(hits.find(j => z[j].k === 'hand'), i);
+    else if (tk.theme === 'vault' && (i === 0 || c.s === 'key')) add('keys', i);
+    else add(i, i);
+  }
+  return [...by.values()];
+}
+const spot = i => $('play').querySelector(`.z[data-i="${i}"]`);
+function lightAll() {
+  const tk = shown(), hits = winGroups(tk).flat();
+  tk.zones.forEach((c, i) => { spot(i).classList.toggle('hit', hits.includes(i)); spot(i).classList.toggle('miss', hits.length > 0 && !hits.includes(i) && c.k !== 'mult'); });
+  $('play').classList.toggle('lost', !hits.length);
+}
+// a win being shown: the credit on screen waits for the coins. The money itself is saved before any of it starts
+let shownCredit = null, lastWin, showing = [];
+const later = (ms, f) => showing.push(setTimeout(f, ms));
+function settle() {                                      // whatever is still being shown is over: everything lit, the credit right
+  if (!showing.length && shownCredit == null) return;
+  showing.forEach(clearTimeout); showing = []; shownCredit = null; lastWin = undefined; coinRun = 0; $('fx').querySelector('canvas')?.remove();
+  if (shown()?.paid) lightAll();
+  $('vCredit').textContent = fmt(S.credit);
 }
 // the whole ticket is uncovered: pay what it shows
 function finish() {
   const tk = S.tk;
   if (!tk || tk.paid) return;
-  const win = E.score(tk).win;                          // read from the face; the engine tests check it always equals tk.prize
-  tk.paid = true;
+  const win = E.score(tk).win, t = E.T[tk.theme], calm = calmly();   // read from the face; the engine tests check it always equals tk.prize
+  endLine(); down = null; showTool(null); scratchQuiet();
+  tk.paid = true; tk.st = []; unsaved = false;
+  const before = S.last;
   S.credit += win; S.last = win;
   const st = S.stats[tk.theme]; st.won += win; st.best = Math.max(st.best, win);
   save();
-  markHits(true);
-  dropFoil();
-  const t = E.T[tk.theme];
-  if (win > 0) {
-    const big = win >= t.price * 20;
-    note = `${big ? 'Big win! ' : 'Winner! '}This ticket pays ${fmt(win)}` + (saveFailed ? ' (not saved on this device)' : '');
-    noteTone = big ? 'gold' : 'win';
-    if (big) {
-      // a big ticket gets the whole screen, like the slot's big wins: Big, Mega or Epic by how many times its price it paid
-      const x = win / t.price, tier = x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb,#ff9ae6 45%,#ff3fb8 80%,#8a0f62)', 'drop-shadow(0 4px 0 #4a0634) drop-shadow(0 0 24px #ff5ad1aa)']
-        : x >= 25 ? ['Mega win!', '#5ad1ff', 'linear-gradient(#f0fbff,#9ae6ff 45%,#2fb4ff 80%,#0b4f8a)', 'drop-shadow(0 4px 0 #062a4a) drop-shadow(0 0 24px #5ad1ffaa)'] : ['Big win!', '#ffc83a'];
-      celebrate({ title: tier[0], rc: tier[1], grad: tier[2], shadow: tier[3], line: `${t.name} \u00b7 ${Math.floor(x)}\u00d7 the ticket`, amount: win,
-        coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`], sound: () => play('big', .9) });
-    } else { play('win', 0.8); coins(12); }
-    bumpEl($('vCredit'));
-  } else { note = 'No prize on this ticket' + (S.credit < 100 ? ': out of credit, reset it for free below' : '') + (saveFailed ? ' (not saved on this device)' : ''); noteTone = 'lose'; }
-  render();
+  $('play').classList.remove('live');
+  const big = win >= t.price * 20, unkept = saveFailed ? ' (not saved on this device)' : '';
+  const say = () => {
+    if (win > 0) { note = `${big ? 'Big win! ' : 'Winner! '}This ticket pays ${fmt(win)}` + unkept; noteTone = big ? 'gold' : 'win'; }
+    else { note = 'No prize on this ticket' + (S.credit < 100 ? ': out of credit, reset it for free below' : '') + unkept; noteTone = 'lose'; }
+    lastWin = undefined; render();
+  };
+  const reward = () => {
+    if (!big) { play('win', 0.8); if (!calm) { payCoins(win); return; } bumpEl($('vCredit')); return; }
+    // a big ticket gets the whole screen, like the slot's big wins: Big, Mega or Epic by how many times its price it paid
+    const x = win / t.price, tier = x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb,#ff9ae6 45%,#ff3fb8 80%,#8a0f62)', 'drop-shadow(0 4px 0 #4a0634) drop-shadow(0 0 24px #ff5ad1aa)']
+      : x >= 25 ? ['Mega win!', '#5ad1ff', 'linear-gradient(#f0fbff,#9ae6ff 45%,#2fb4ff 80%,#0b4f8a)', 'drop-shadow(0 4px 0 #062a4a) drop-shadow(0 0 24px #5ad1ffaa)'] : ['Big win!', '#ffc83a'];
+    celebrate({ title: tier[0], rc: tier[1], grad: tier[2], shadow: tier[3], line: `${t.name} \u00b7 ${Math.floor(x)}\u00d7 the ticket`, amount: win,
+      coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`], sound: () => play('big', .9) });
+  };
+  if (calm) { dropFoil(); lightAll(); say(); if (win) reward(); return; }
+  // first the whole ticket is bare; then the winners light up one after another; then it is said; and only then the coins come
+  lastWin = before; if (win) shownCredit = S.credit - win;
+  busy = big; note = 'All spots uncovered'; render();
+  const gs = winGroups(tk), gap = Math.min(190, 700 / Math.max(1, gs.length)), bareAt = CRUMBLE + DROP + 40, lit = bareAt + gs.length * gap;
+  later(CRUMBLE, dropFoil);
+  if (!win) { later(bareAt, () => { showing = []; lightAll(); say(); glint(); }); return; }
+  gs.forEach((g, n) => later(bareAt + n * gap, () => {
+    if (!n) tk.zones.forEach((c, i) => spot(i).classList.toggle('miss', c.k !== 'mult' && !gs.flat().includes(i)));
+    for (const i of g) { const z = spot(i); z.classList.remove('mv'); z.classList.add('hit', 'pulse'); setTimeout(() => z.classList.remove('pulse'), 1900); }
+    play('tick', 0.3);
+  }));
+  later(lit + 100, () => { if (!big) say(); });
+  later(lit + (big ? 380 : 340), () => { showing = []; if (big) { shownCredit = null; busy = false; reward(); say(); } else reward(); });
 }
+// one soft glint over Buy after a ticket without a prize
+function glint() { const b = $('buy'); b.classList.remove('glint'); void b.offsetWidth; b.classList.add('glint'); setTimeout(() => b.classList.remove('glint'), 1000); }
+// the prize flies from the winning spots to your credit, which counts up as the coins land
+let coinRun = 0;
+function payCoins(win) {
+  const run = ++payCoins.n; coinRun = run;
+  const fx = $('fx'), c = document.createElement('canvas'), g = c.getContext('2d'), k = dpr(), to = $('vCredit').getBoundingClientRect(), tx = to.left + to.width / 2, ty = to.top + to.height / 2;
+  fx.querySelector('canvas')?.remove(); c.width = innerWidth * k; c.height = innerHeight * k; fx.append(c);
+  const from = [...$('play').querySelectorAll('.z.hit')].map(z => z.getBoundingClientRect()), n = Math.max(6, Math.min(14, from.length * 2)), r = Math.max(8, Math.min(12, TW * .024));
+  const cs = Array.from({ length: n }, (_, i) => { const b = from[i % from.length], x = b.left + b.width / 2 + (Math.random() - .5) * 16, y = b.top + b.height / 2; return { x, y, mx: (x + tx) / 2 + (Math.random() - .5) * 90, my: Math.min(y, ty) - 30 - Math.random() * 50, d: i * 50, t: 560 + Math.random() * 120, a: Math.random() * TAU, in: false }; });
+  const base = shownCredit ?? S.credit - win, t0 = performance.now(), v = $('vCredit');
+  let landed = 0;
+  const step = now => {
+    if (coinRun !== run) { c.remove(); return; }
+    g.clearRect(0, 0, c.width, c.height);
+    for (const o of cs) {
+      const f = (now - t0 - o.d) / o.t;
+      if (f < 0 || o.in) continue;
+      if (f >= 1) { o.in = true; landed++; shownCredit = base + Math.round(win * landed / n); v.textContent = fmt(shownCredit); if (landed % 3 === 1) play('chip', 0.3); continue; }
+      const e = f * f * (3 - 2 * f), q = 1 - e, x = q * q * o.x + 2 * q * e * o.mx + e * e * tx, y = q * q * o.y + 2 * q * e * o.my + e * e * ty, s = coinPic(r, k, o.a + f * 9), z = Math.min(1, .5 + f * 4) * (1 - e * .25);
+      g.setTransform(z, 0, 0, z, x * k, y * k); g.drawImage(s, -s.width / 2, -s.height / 2);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (landed < n) requestAnimationFrame(step); else { coinRun = 0; shownCredit = null; c.remove(); v.textContent = fmt(S.credit); fitVal(v); bumpEl(v); }
+  };
+  requestAnimationFrame(step);
+}
+payCoins.n = 0;
 
 // ---------- buying ----------
 const notEnough = () => `Not enough credit: ${T().name} costs ${fmt(T().price)}, you have ${fmt(S.credit)}`;
-function buy() {
+function buy(feed = true) {
   if (busy || inPlay() || isHome()) return false;
   const t = T();
   if (S.credit < t.price) { setMsg(notEnough(), 'lose'); return false; }
+  settle(); still();
   S.credit -= t.price;
   S.tk = E.buy(t.id, nextSeed ?? seed(), force); force = null; nextSeed = null;
+  S.tk.foil = S.foil; S.tk.st = [];                     // the foil it is printed with, and the strokes on it
   const st = S.stats[t.id]; st.n++; st.spent += t.price;
   save();
   note = ''; play('chip', 0.7);
-  buildTicket(true);
+  const old = buildTicket(feed && !calmly());
+  if (old) feedIn(old);
   render();
   return true;
 }
@@ -512,40 +785,30 @@ const isHome = () => $('app').classList.contains('home');
 // tapping a ticket buys it and opens it ready to scratch (buy = false only shows it: the Menu, and tests)
 function openTicket(id, purchase = true) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
-  const card = document.querySelector(`.card[data-t="${id}"]`), from = isHome() && card ? card.getBoundingClientRect() : null;
+  settle(); still();
+  const card = document.querySelector(`.card[data-t="${id}"]`), home = $('home').getBoundingClientRect(), a = isHome() && !calmly() ? card.getBoundingClientRect() : null;
   $('app').classList.remove('home');
-  fit();
-  setTheme(id);
-  render();
-  if (purchase && !inPlay()) buy();
-  if (from) dealFrom(from, 0); else play('tick', 0.3);
-  halo();
+  const buys = purchase && !inPlay() && S.credit >= E.T[id].price;
+  setTheme(id, !buys);                                  // a ticket that is bought at once is built once, by buy()
+  if (buys) buy(false); else { fit(); if (purchase && !inPlay()) buy(); render(); }
+  if (a) { place($('home'), home, 1); $('home').style.display = 'block'; between(card, a, ticketBox(), true, () => { $('home').style.cssText = ''; }); }
+  play('tick', 0.3);
   return true;
 }
 function goHome() {
   if (isHome() || busy) return false;
   if (inPlay()) { setMsg('Scratch or reveal this ticket first', ''); return false; }
+  settle(); still();
+  const st = $('stage'), r = st.getBoundingClientRect(), b = ticketBox();
   $('app').classList.add('home');
-  render();
-  deal();
+  render(); fitCards();
+  if (!calmly()) {
+    const card = document.querySelector(`.card[data-t="${S.theme}"]`), a = card.getBoundingClientRect();
+    place(st, r, 2);
+    between(card, a, b, false, () => { st.style.cssText = ''; });
+  }
   play('tick', 0.2);
   return true;
-}
-// a burst of gold light behind a ticket as it opens
-function halo() {
-  const st = $('stage');
-  st.classList.remove('halo');
-  if (fast || RM.matches) return;
-  void st.offsetWidth; st.classList.add('halo');
-  clearTimeout(halo.t); halo.t = setTimeout(() => st.classList.remove('halo'), 900);
-}
-// the cards come in one after another
-function deal() {
-  const g = $('grid');
-  g.classList.remove('enter');
-  if (fast || RM.matches) return;
-  void g.offsetWidth; g.classList.add('enter');
-  clearTimeout(deal.t); deal.t = setTimeout(() => g.classList.remove('enter'), 900);
 }
 // every name on one line, all in the same size: the longest sets it
 function fitCards() {
@@ -556,37 +819,60 @@ function fitCards() {
   for (const n of ns) if (n.scrollWidth > n.parentElement.clientWidth * 0.88) k = Math.min(k, n.parentElement.clientWidth * 0.88 / n.scrollWidth);
   ns.forEach(n => n.parentElement.style.setProperty('--k', k.toFixed(3)));
 }
-function setTheme(id) {
+function setTheme(id, build = true) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
   if (id === S.theme) return true;
   S.theme = id; save();
   const t = T();
   if (S.credit >= t.price) { note = `${t.name}: ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`; noteTone = ''; }
-  buildTicket(false); render();
+  if (build) { settle(); still(); buildTicket(); render(); }
   return true;
 }
-// the ticket you tapped on the home screen grows out of its card into place
-function dealFrom(a, rot = -6) {
-  if (fast || RM.matches || !a) return;
-  // where the ticket sits when still (its own print animation may be scaling it right now)
-  const el = $('ticket'), st = $('stage').getBoundingClientRect();
-  const b = { left: st.left + el.offsetLeft, top: st.top + el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
-  if (!b.width) return;
-  el.classList.remove('print');
-  const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2), k = a.width / b.width;
-  el.getAnimations().forEach(x => x.cancel());
-  const kf = [
-    { transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)}) rotate(${rot}deg)`, opacity: 0.6 },
-    { transform: `translate(${dx * 0.15}px,${dy * 0.15}px) scale(1.03)`, opacity: 1, offset: 0.7 },
-    { transform: 'none', opacity: 1 }
-  ], how = { duration: 420, easing: 'cubic-bezier(.25,.8,.3,1)' };
-  el.animate(kf, how);
-  // the card behind the ticket that casts its shadow (#stage::after) moves with it
-  $('stage').animate(kf, { ...how, pseudoElement: '::after' });
-  play('tick', 0.3);
+// ---------- tickets that move ----------
+// A ticket is always solid paper: it lifts off the rack and grows, comes off the roll, or goes back to its place.
+let still = () => {}, arrived = Promise.resolve();       // ends the move under way at once; and when it is over by itself
+const place = (el, r, z) => { el.style.cssText = `display:grid;position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${z};pointer-events:none`; };
+function moves(list, ms, easing, done) {
+  still();
+  const as = list.map(([el, frames, how]) => el.animate(frames, { duration: ms, easing, fill: 'both', ...how }));
+  let there; arrived = new Promise(r => { there = r; });
+  const end = still = () => { if (still === end) still = () => {}; clearTimeout(t); as[0].onfinish = null; as.forEach(a => a.cancel()); done(); there(); };
+  // over when the last frame was shown, not when the time is up: a slow first frame must not cut the move short
+  as[0].onfinish = end; const t = setTimeout(end, ms + 2500);
 }
+const ticketBox = () => { const el = $('ticket'), st = $('stage').getBoundingClientRect(); return { left: st.left + el.offsetLeft, top: st.top + el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }; };
+// box a moved and scaled a share f of the way onto box b, turned about its upright axis
+const onto = (a, b, f, turn) => `translate(${((b.left + b.width / 2 - a.left - a.width / 2) * f).toFixed(1)}px,${((b.top + b.height / 2 - a.top - a.height / 2) * f).toFixed(1)}px) scale(${(1 + (b.width / a.width - 1) * f).toFixed(4)},${(1 + (b.height / a.height - 1) * f).toFixed(4)}) perspective(1200px) rotateY(${turn}deg)`;
+// between its place in the shop (card) and its full size a ticket turns over: the shop's print is on one side, the foil on the other
+function between(card, a, b, open, done) {
+  const face = card.cloneNode(true), dir = open ? 'normal' : 'reverse';
+  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = getComputedStyle(card).padding;   // (its own is a share of the shop's width)
+  $('fx').append(face); card.style.visibility = 'hidden';
+  const h = .45, back = [{ transform: onto(b, a, 1, -180), visibility: 'hidden' }, { transform: onto(b, a, 1 - h, -90), visibility: 'visible', offset: h }, { transform: onto(b, a, 0, 0), visibility: 'visible' }];
+  const list = [
+    [$('ticket'), back],
+    [$('stage'), [{ opacity: 0 }, { opacity: 0, offset: .8 }, { opacity: 1 }], { pseudoElement: '::after' }],      // its shadow, once it lies still
+    [face, [{ transform: onto(a, b, 0, 0), visibility: 'visible' }, { transform: onto(a, b, h, 90), visibility: 'hidden', offset: h }, { transform: onto(a, b, 1, 180), visibility: 'hidden' }]],
+    [$('home'), [{ opacity: 1 }, { opacity: .25, offset: h }, { opacity: 0, offset: .85 }, { opacity: 0 }]]
+  ];
+  // the buttons and the message come once the shop has gone from their place
+  if (open) for (const id of ['controls', 'msg']) list.push([$(id), [{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }]]);
+  moves(list.map(([el, k, how]) => [el, k, { ...how, direction: dir }]), open ? 460 : 400, open ? 'cubic-bezier(.35,.3,.3,1)' : 'cubic-bezier(.7,0,.65,.7)', () => { face.remove(); card.style.visibility = ''; done(); });
+}
+// the next ticket is fed out from the top and pushes the old one down and out
+function feedIn(old) {
+  const st = $('stage'), d = st.offsetHeight + 24;
+  st.classList.add('feed');
+  moves([
+    [$('ticket'), [{ transform: `translateY(${-d}px)` }, { transform: 'none' }]],
+    [st, [{ transform: `translateY(${-d}px)` }, { transform: 'none' }], { pseudoElement: '::after' }],
+    [old, [{ transform: 'none' }, { transform: `translateY(${d}px)` }]]
+  ], 480, 'cubic-bezier(.35,.1,.25,1)', () => { old.remove(); st.classList.remove('feed'); });
+}
+
 function doReset() {
   if (busy || inPlay()) return false;
+  settle();
   const before = S.credit;
   S.credit = START; S.last = null;
   save();
@@ -604,13 +890,15 @@ function setMsg(text, tone = '') {
   fitMsg();
   s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
 }
-// a long message gets smaller type rather than being cut off
-function fitMsg() {
-  const m = $('msg'), s = m.firstElementChild;
-  s.style.fontSize = '';
-  let px = parseFloat(getComputedStyle(s).fontSize);
-  while ((s.scrollWidth > s.clientWidth + 1 || s.offsetWidth > m.clientWidth) && px > 10) s.style.fontSize = (px -= 0.5) + 'px';
+// text too long for its box gets smaller type instead of being cut off: measured once, then checked
+function shrink(el, room, min) {
+  el.style.fontSize = '';
+  const was = parseFloat(getComputedStyle(el).fontSize), need = el.scrollWidth;
+  if (need <= room() + .5) return;
+  let px = Math.min(was - .5, Math.ceil(was * room() / need * 2) / 2 + .5);
+  do el.style.fontSize = Math.max(min, px) + 'px'; while (el.scrollWidth > room() + .5 && (px -= .5) >= min);
 }
+function fitMsg() { const m = $('msg'), s = m.firstElementChild; shrink(s, () => Math.min(s.clientWidth, m.clientWidth), 10); }
 function message() {
   const tk = shown(), t = T();
   if (note) return setMsg(note, noteTone);
@@ -631,12 +919,13 @@ function render() {
     b.classList.toggle('short', short);
     b.setAttribute('aria-label', b.dataset.name + (short ? ', not enough credit' : ''));
   });
-  $('vCredit').textContent = fmt(S.credit);
+  $('vCredit').textContent = fmt(shownCredit ?? S.credit);
   $('vPrice').textContent = home ? '\u2014' : fmt(t.price);
   const l = $('vLast');
-  l.textContent = S.last == null ? '\u2014' : fmt(S.last);
-  l.classList.toggle('pos', S.last > 0);
-  for (const b of document.querySelectorAll('#panel b')) if (b.dataset.fit !== b.textContent) { fitVal(b); b.dataset.fit = b.textContent; }
+  const last = lastWin === undefined ? S.last : lastWin;  // a win is not told before it is seen
+  l.textContent = last == null ? '\u2014' : fmt(last);
+  l.classList.toggle('pos', last > 0);
+  for (const b of document.querySelectorAll('#panel b')) { const f = b.textContent + '|' + b.clientWidth; if (b.dataset.fit !== f) { fitVal(b); b.dataset.fit = f; } }
   $('buyPrice').textContent = fmt(t.price);
   $('buy').disabled = busy || live || S.credit < t.price;
   $('reveal').disabled = busy || !live;
@@ -647,29 +936,8 @@ function render() {
   // a note is shown once: the next change of state replaces it
   note = ''; noteTone = '';
 }
-// a long amount shrinks to fit its box instead of being cut off
-function fitVal(b) {
-  b.style.fontSize = '';
-  let px = parseFloat(getComputedStyle(b).fontSize);
-  while (b.scrollWidth > b.clientWidth + 0.5 && px > 9) b.style.fontSize = (px -= 0.5) + 'px';
-}
-function bumpEl(el) { if (fast || RM.matches) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
-function coins(n) {
-  if (fast || RM.matches) return;
-  const r = $('ticket').getBoundingClientRect(), fx = $('fx');
-  for (let i = 0; i < n; i++) {
-    const c = document.createElement('i'); c.className = 'coin';
-    const x = r.left + r.width / 2, y = r.top + r.height * 0.55;
-    c.style.left = x - 9 + 'px'; c.style.top = y - 9 + 'px';
-    fx.append(c);
-    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, sp = 120 + Math.random() * 220;
-    const dx = Math.cos(ang) * sp, dy = Math.sin(ang) * sp;
-    c.animate([{ transform: 'translate(0,0) scale(.4) rotateY(0)', opacity: 1 },
-      { transform: `translate(${dx}px,${dy}px) scale(1) rotateY(360deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(${dx * 1.2}px,${dy + 360}px) scale(.8) rotateY(720deg)`, opacity: 0 }],
-      { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)', delay: Math.random() * 120 }).onfinish = () => c.remove();
-  }
-}
+const fitVal = b => shrink(b, () => b.clientWidth, 9);
+function bumpEl(el) { if (calmly()) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 function renderMute() {
   $('muteBtn').innerHTML = S.mute
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="x" stroke-width="2.8" d="M15.5 8.5l6.5 7M22 8.5l-6.5 7"/></svg>'
@@ -725,19 +993,27 @@ function renderMenu(confirming = false) {
   $('credAsk').textContent = `Set your credit from ${fmt(S.credit)} to ${fmt(START)}?`;
   document.querySelectorAll('.foilopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.foil === S.foil)));
   document.querySelectorAll('.brushopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.brush === S.brush)));
-  // the preview: this ticket's paper under the chosen foil, one stroke rubbed off, as wide against it as on a ticket (brushW)
-  $('lookPrev').innerHTML = `<svg viewBox="0 0 320 150" data-t="${t.id}" role="img" aria-label="${S.foil} foil, scratched with ${S.brush === 'wide' ? 'the wide sweep' : 'a coin'}">
-    <defs><linearGradient id="pvF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--fo1)"/><stop offset=".3" style="stop-color:var(--fo2)"/><stop offset=".5" style="stop-color:var(--fo3)"/><stop offset=".75" style="stop-color:var(--fo2)"/><stop offset="1" style="stop-color:var(--fo4)"/></linearGradient>
-    <mask id="pvM"><rect width="320" height="150" fill="#fff"/><path d="M34 108L96 42L132 108L194 42L230 108L286 42" fill="none" stroke="#000" stroke-width="${320 * (S.brush === 'wide' ? .13 : .075)}" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
-    <rect width="320" height="150" fill="#fbf3e2"/><g font-size="38" text-anchor="middle">${[52, 124, 196, 268].map(x => `<text x="${x}" y="89">${ICON[t.id]}</text>`).join('')}</g>
-    <rect width="320" height="150" fill="url(#pvF)" mask="url(#pvM)"/></svg>`;
-  $('foilNote').textContent = live ? 'A new foil starts with your next ticket. The one in play changes too if you reload the page or turn the screen.' : '';
+  drawPreview();
+  $('foilNote').textContent = live ? 'A new foil starts with your next ticket.' : '';
   fitTiles();
 }
+// the preview: this ticket's own paper under the chosen foil, one stroke rubbed off with the chosen tool, exactly as in play
+function drawPreview() {
+  const id = S.theme, key = [id, S.foil, S.brush].join(), p = $('lookPrev');
+  if (p.dataset.key === key) return;
+  p.dataset.key = key;
+  p.innerHTML = `<div class="pv" data-t="${id}" data-foil="${S.foil}" role="img" aria-label="${S.foil} foil, scratched with ${S.brush === 'wide' ? 'the edge of a card' : 'a coin'}"><span>${`<i>${ICON[id]}</i>`.repeat(4)}</span><canvas width="960" height="450"></canvas></div>`;
+  const c = p.querySelector('canvas'), g = c.getContext('2d'), k = 3, tw = 1080, w = tw * (S.brush === 'wide' ? 0.184 : 0.075), at = [[102, 324], [288, 126], [396, 324], [582, 126], [690, 324], [858, 126]];
+  paintSheet(g, c.width, c.height, tw, k, foilColours(p.firstElementChild));
+  for (let i = 1; i < at.length; i++) scrape(g, { x: at[i - 1][0], y: at[i - 1][1] }, { x: at[i][0], y: at[i][1] }, w, S.brush === 'wide', k);
+  const s = S.brush === 'wide' ? 290 : 160, [tx, ty] = TIP[S.brush];
+  g.translate(858 - tx * s, 126 - ty * s); drawTool(g, S.brush, s);
+}
 function buildStatic() {
+  document.querySelectorAll('.toolpic').forEach(c => drawTool(c.getContext('2d'), c.dataset.tool, c.width));
   $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
-    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${id === 'duel' ? '<b class="suit">\u2660\uFE0E</b>' : ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('');
-  $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false"><em>${ICON[id]}</em>${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
+    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('') + '<i class="ledge"></i>'.repeat(3);   // the rack: a thin ledge under each row
+  $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false">${badge(id)}${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
   $('rulesList').innerHTML = E.ORDER.map(id => {
     const t = E.T[id], s = E.stats(id);
     const extra = {
@@ -767,24 +1043,18 @@ mtabs.forEach((b, i) => {
     e.preventDefault(); showTab(mtabs[(k + mtabs.length) % mtabs.length].dataset.tab, true);
   });
 });
-function applyLook() {
-  document.documentElement.dataset.foil = S.foil;
-  if (cv) { delete cv.dataset.painted; sizeFoil(); }
-}
-
 // ---------- wiring ----------
 buildStatic();
 $('grid').addEventListener('click', e => { const b = e.target.closest('.card'); if (b) openTicket(b.dataset.t); });
 $('back').onclick = goHome;
 $('tkOpts').addEventListener('click', e => { const b = e.target.closest('.tko'); if (b && (isHome() ? openTicket(b.dataset.tk, false) : setTheme(b.dataset.tk))) renderMenu(); });
-$('buy').onclick = buy;
+$('buy').onclick = () => buy();
 $('reveal').onclick = revealAll;
 $('reset').onclick = () => { if (S.credit < 100) doReset(); };
 document.querySelectorAll('.foilopt').forEach(b => b.addEventListener('click', () => {
-  // repainting would put foil back over spots half scratched, so the foil changes between tickets only
   S.foil = b.dataset.foil; save();
   document.documentElement.dataset.foil = S.foil;
-  if (!inPlay()) applyLook();
+  if (!shown()) { fitted = ''; fit(); }                 // a ticket not bought yet shows the new foil; one in play keeps its own
   renderMenu();
 }));
 document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', () => { S.brush = b.dataset.brush; save(); renderMenu(); }));
@@ -819,16 +1089,16 @@ addEventListener('keydown', e => {
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
   if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg('Scratch or reveal this ticket first', ''); }
 });
-const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); for (const b of document.querySelectorAll('#panel b')) fitVal(b); fitTiles(); });
+const ro = new ResizeObserver(() => { fit(); fitCards(); fitMsg(); document.querySelectorAll('#panel b').forEach(fitVal); fitTiles(); });
 ro.observe($('stage')); ro.observe($('grid')); ro.observe($('textSize'));   // (the last one: the phone's text size changed)
 
 // ---------- celebration: a full-screen moment for something big, in the style of the slot's big wins ----------
-// celebrate({ title, line, amount, text, sub, art, rc, grad, shadow, coins, sound, quiet }) shows it; a tap closes it once the amount has landed.
-// amount (a number) counts up as +x.xx with the clink of chips; or text is shown as it is. Static with reduced motion.
+// celebrate({ title, line, amount, sub, rc, grad, shadow, coins, ms, sound }) shows it; a tap closes it once the amount has landed.
+// amount (in cents) counts up as +x.xx with the clink of chips. Static with reduced motion.
 const cel = document.createElement('div');
 cel.id = 'cel'; cel.hidden = true;
 cel.setAttribute('role', 'dialog'); cel.setAttribute('aria-modal', 'true'); cel.setAttribute('aria-labelledby', 'celTitle'); cel.setAttribute('aria-describedby', 'celLine celAmt celSub');
-cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><div class="art" aria-hidden="true"></div><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
+cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
 document.body.append(cel);
 cel.addEventListener('cancel', () => celShut?.());        // the app's back button (app/native.js)
 // the phone's status bar takes the colour at the very top of the screen: the page's, or, while a big win covers it,
@@ -841,20 +1111,18 @@ function celebrate(o) {
   cel.style.setProperty('--rc', o.rc);
   if (o.grad) cel.style.setProperty('--grad', o.grad); else cel.style.removeProperty('--grad');
   if (o.shadow) cel.style.setProperty('--tsh', o.shadow); else cel.style.removeProperty('--tsh');
-  q('.art').innerHTML = o.art || '';
   q('#celTitle').textContent = o.title; q('#celLine').textContent = o.line || '';
   q('#celSub').replaceChildren(...(o.sub || []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
-  const final = o.amount != null ? '+' + fmt(o.amount) : o.text || '';
-  cel.dataset.quiet = o.quiet ? '1' : '';
-  cel.hidden = false; statusBar(CEL_TOP); clearTimeout(coverT); coverT = setTimeout(() => { if (!cel.hidden) document.documentElement.classList.add('covered'); }, CEL_FAST() ? 0 : 350); cel.classList.remove('in', 'pulse'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
+  const final = '+' + fmt(o.amount);
+  cel.hidden = false; statusBar(CEL_TOP); clearTimeout(coverT); coverT = setTimeout(() => { if (!cel.hidden) document.documentElement.classList.add('covered'); }, CEL_FAST() ? 0 : 350); cel.classList.remove('in', 'pulse', 'out'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
   // the title and the amount keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
-  celFit(q('#celTitle')); amt.textContent = final; celFit(amt);
+  for (const x of [q('#celTitle'), amt]) { if (x === amt) x.textContent = final; shrink(x, () => x.clientWidth, 16); }
   celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
   const calm = CEL_FAST() || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cv = q('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
   const N = !o.coins || CEL_FAST() ? 0 : calm ? 12 : o.coins;
-  const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
+  const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: 8 + (Math.random() * 5 | 0) * 2, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
   let alive = true;
   let prevT = 0;
   const draw = now => {
@@ -863,11 +1131,10 @@ function celebrate(o) {
     const dt = prevT && now ? Math.min(3, (now - prevT) / (1000 / 60)) : 1; prevT = now || 0;
     ctx.clearRect(0, 0, W, H);
     for (const c of coins) {
-      if (!calm) { c.vy += .12 * dpr * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
-      const s = c.s || (c.s = coinPic(c.r, dpr));
-      ctx.setTransform(Math.abs(Math.cos(c.a)) * .9 + .1, 0, 0, 1, c.x, c.y); ctx.drawImage(s, -s.width / 2, -s.height / 2);
+      if (!calm) { c.vy += .12 * dpr * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; if (c.y - c.r * dpr > H) { c.y = -c.r * dpr * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
+      const s = coinPic(c.r, dpr, c.a);
+      ctx.drawImage(s, c.x - s.width / 2, c.y - s.height / 2);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!calm) requestAnimationFrame(draw);
   };
   if (N) draw(); else ctx.clearRect(0, 0, W, H);
@@ -884,7 +1151,7 @@ function celebrate(o) {
   else landed();
   if (o.sound && !CEL_FAST()) setTimeout(o.sound, 120);
   return new Promise(done => {
-    const shut = celShut = () => { alive = false; counting = false; celShut = null; cel.hidden = true; statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done(); };
+    const shut = celShut = () => { counting = false; celShut = null; cel.hidden = true; if (calm) alive = false; else { cel.classList.add('out'); setTimeout(() => { alive = false; cel.classList.remove('out'); }, 220); } statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done(); };
     const tap = () => {
       if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
       if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
@@ -895,23 +1162,19 @@ function celebrate(o) {
   });
 }
 // one coin of the rain, drawn once for its size: the gradient, its dark rim and its light inner ring
-const COINS = new Map();
-// drawn ahead, while the page is idle, so a big win's first frame only copies them (every size the rain can pick)
-// (at most 2 s late: a page that always animates may never be idle; a win before then draws what is missing, as before)
-(window.requestIdleCallback || setTimeout)(() => { const d = Math.min(2, devicePixelRatio || 1); for (let r = 8 * d; r <= 16 * d; r += .5) coinPic(r, d); }, { timeout: 2000 });
-function coinPic(r, dpr) {
-  r = Math.round(r * 2) / 2;
-  const key = r + ':' + dpr; let o = COINS.get(key);
+const COINS = new Map(), TURNS = 12;
+function coinPic(r, dpr, a) {
+  const t = Math.floor(((a / Math.PI) % 1 + 1) % 1 * TURNS), key = r + ':' + dpr + ':' + t; let o = COINS.get(key);
   if (!o) {
-    const m = Math.ceil(r + dpr * 2), g = (o = document.createElement('canvas')).getContext('2d');
-    o.width = o.height = m * 2; g.translate(m, m);
-    const gr = g.createRadialGradient(-r * .3, -r * .3, r * .1, 0, 0, r); gr.addColorStop(0, '#fff6b8'); gr.addColorStop(.5, '#ffc21a'); gr.addColorStop(1, '#a85a00');
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.fill(); g.strokeStyle = '#7a3f00'; g.lineWidth = 1.5 * dpr; g.stroke();
-    g.beginPath(); g.arc(0, 0, r * .62, 0, 6.283); g.strokeStyle = '#ffe58a'; g.lineWidth = 1.2 * dpr; g.stroke();
+    const m = Math.ceil(r * dpr * 1.2) + 1, g = (o = document.createElement('canvas')).getContext('2d');
+    o.width = o.height = m * 2; g.translate(m, m); coinTurned(g, r * dpr, t / TURNS * Math.PI);
     COINS.set(key, o);
   }
   return o;
 }
+// drawn ahead, one size at a time while the page is idle, so a big win's first frame only copies them
+const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+idle(function ahead(d, r = 8) { for (let t = 0; t < TURNS; t++) coinPic(r, Math.min(2, devicePixelRatio || 1), t / TURNS * Math.PI + .01); if (r < 16) idle(() => ahead(d, r + 2), { timeout: 2000 }); }, { timeout: 2000 });
 // the words of an element, counted per line they sit on
 function celRows(x) {
   const out = new Map(), tw = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), rg = document.createRange();
@@ -928,23 +1191,17 @@ function celNoLone(x) {
   const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
   while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
 }
-// the title keeps to one line: smaller if it must
-function celFit(t, min = 16) {
-  t.style.fontSize = '';
-  let fs = parseFloat(getComputedStyle(t).fontSize), k = 0;
-  while (t.scrollWidth > t.clientWidth + .5 && fs > min && k++ < 80) { fs -= .5; t.style.fontSize = fs + 'px'; }
-}
 const CEL_FAST = () => fast, CEL_TICK = () => play('chip', .35);
 
 // ---------- go ----------
 // after the celebration is set up: a big win paid on load (below) shows it
 document.documentElement.dataset.foil = S.foil;
 $('app').classList.toggle('home', !inPlay());
-buildTicket(false);
+buildTicket();
 // a ticket that was fully uncovered but not yet paid when the page closed is paid now
 if (S.tk && !S.tk.paid && S.tk.open.every(Boolean)) finish();   // it renders, saying what the ticket paid
 else {
-  if (inPlay() && S.tk.open.some(Boolean) && !note) note = 'Ticket restored after reload: spots already uncovered stay uncovered';
+  if (inPlay() && (S.tk.st.length || S.tk.open.some(Boolean)) && !note) note = 'Ticket restored after reload: it is as you left it';
   render();
 }
 renderMute();
@@ -970,8 +1227,8 @@ addEventListener('popstate', () => {
 });
 { const o = new MutationObserver(syncBack); o.observe($('app'), { attributeFilter: ['class'] }); o.observe($('menu'), { attributeFilter: ['open'] }); o.observe(cel, { attributeFilter: ['hidden'] }); }
 syncBack();
-if (isHome()) deal();
-document.fonts?.ready.then(() => { fitCards(); if (cv) { delete cv.dataset.painted; fit(); } });
+life();
+document.fonts?.ready.then(() => { fitCards(); sheetKey = ''; if (!down) { fitted = ''; fit(); } });
 if (TEST) window.__lf = {
   celebrate,
   get S() { return S; }, get busy() { return busy; }, get leaving() { return leaving; }, E, save,
@@ -987,8 +1244,10 @@ if (TEST) window.__lf = {
   zones() { const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height; return rects.map(q => ({ x: r.left + q.x * kx, y: r.top + q.y * ky, w: q.w * kx, h: q.h * ky })); },
   // foil left at a point on the page (alpha 0-255), anywhere on the sheet
   alphaAt(x, y) { const r = cv.getBoundingClientRect(); return cx.getImageData(Math.round((x - r.left) * cv.width / r.width), Math.round((y - r.top) * cv.height / r.height), 1, 1).data[3]; },
-  // the foil chips falling right now (drawn on a canvas, so a test cannot count elements)
-  get flakes() { return flk.length; },
+  // how far an open spot's bare paper reaches past its box, above and below, on screen
+  spill(i) { const k = cv.width / cv.getBoundingClientRect().width; return [rects[i].up * .45 / k, rects[i].dn * .45 / k]; },
+  // the shreds of foil falling right now (drawn on a canvas, so a test cannot count elements)
+  get flakes() { return shreds.filter(s => !s.lie).length; },
   foilAt(i) { const q = rects[i]; const d = cx.getImageData(Math.round(q.x + q.w / 2), Math.round(q.y + q.h / 2), 1, 1).data; return d[3]; },
 };
 try { if ('serviceWorker' in navigator && !TEST && !window.Capacitor &&   // the Android app has every file inside already

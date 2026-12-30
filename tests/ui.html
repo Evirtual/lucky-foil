@@ -140,11 +140,12 @@ function checkLayout(label) {
   }
   for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) ok(!overlap(zs[i][1], zs[j][1]), `${label}: spots ${i} and ${j} overlap`);
   // nothing that moves or glows is cut: spots do not clip, and a picture at the far end of its motion (a 1.12x bounce, 1.06x for a card, a bob, its glow)
-  // stays inside its own spot, the only part of the foil that is open while the ticket is in play
+  // stays inside its own spot and the torn edge around it, the only part of the foil that is open while the ticket is in play
   for (const [z] of zs) ok(W.getComputedStyle(z).overflow === 'visible', `${label}: spot ${z.dataset.i} clips what is drawn in it`);
   for (const [z] of zs) for (const c of z.querySelectorAll('.e, .c, .big, .pearl, .cd')) {
     const a = rect(c), k = c.matches('.cd') ? 0.03 : 0.06, g = 2.5, reach = { left: a.left - a.width * k - g, right: a.right + a.width * k + g, top: a.top - a.height * k - g, bottom: a.bottom + a.height * k + g };
-    ok(inside(reach, rect(z), 0.5), `${label}: the picture in spot ${z.dataset.i} (${c.className || c.textContent}) is cut off at the edge of its spot when it moves or glows`);
+    const own = rect(z), [up, dn] = W.__lf.spill(+z.dataset.i);
+    ok(inside(reach, { left: own.left, right: own.right, top: own.top - up, bottom: own.bottom + dn }, 0.5), `${label}: the picture in spot ${z.dataset.i} (${c.className || c.textContent}) is cut off at the edge of its spot when it moves or glows`);
   }
   for (const s of ['.tn', '.tu', '.tf']) { const e = q(s); ok(inside(rect(e), tk, 1) && e.scrollWidth <= e.clientWidth + 1, `${label}: ${s} "${e.textContent}" is cut off`); }
   { const e = q('.tr'); ok(e.scrollHeight <= e.clientHeight + 2, `${label}: the rule line is cut off`); }
@@ -317,12 +318,13 @@ function checkHome(label) {
     tab.click(); await sleep(30);
     const anim = $('ticket').getAnimations()[0];
     ok(anim, 'the ticket moves');
-    const from = anim.effect.getKeyframes()[0].transform, m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(from) || [];
+    const from = anim.effect.getKeyframes()[0].transform, m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+), ?([\d.]+)\)/.exec(from) || [];
     const tk = $('ticket').getBoundingClientRect();
     ok(+m[1] > 0 && +m[2] > 0, 'it starts at the card, bottom right: ' + from);
     ok(Math.abs(+m[3] - tr.width / $('ticket').offsetWidth) < 0.02, 'it starts the size of the card: ' + m[3]);
+    ok(Math.abs(+m[4] - tr.height / $('ticket').offsetHeight) < 0.02, 'and as tall: ' + m[4]); ok(anim.effect.getKeyframes().every(k => k.opacity === undefined), 'solid all the way'); eq([...qa('#controls')].map(c => W.getComputedStyle(c).opacity).join(), '0', 'the buttons wait until the shop is gone');
     ok(anim.effect.getTiming().duration <= 500, 'short');
-    await sleep(550);
+    await sleep(900);
     eq($('ticket').getAnimations().length, 0, 'done');
     await open(412, 923);
   });
@@ -330,7 +332,7 @@ function checkHome(label) {
   await t('Reveal all scratches for real: a coin goes over every spot with the scratch sound and flakes, in under 1.6 seconds', async () => {
     await open(412, 923, fresh({ mute: false }));
     W.__lf.fast = false;
-    await click('buy'); await sleep(200);
+    await click('buy'); await sleep(650);
     if (W.matchMedia('(prefers-reduced-motion: reduce)').matches) return;   // then it uncovers at once, by design
     W.__scratched = 0;
     const t0 = performance.now(); $('reveal').click(); await sleep(250);
@@ -634,6 +636,47 @@ function checkHome(label) {
     ev('pointerdown', z.x + 2, z.y + 2);
     for (let p = 0; p <= passes; p++) { const y = z.y + z.h * p / passes; ev('pointermove', z.x + 1, y); ev('pointermove', z.x + z.w - 1, y); }
   };
+  await t('half-scratched foil: a reload and a turned phone keep what was rubbed off, spot by spot, and the ticket keeps its own foil', async () => {
+    await open(412, 915, fresh()); await pick('duel'); await buyWith(-1);
+    const bareAt = () => W.__lf.zones().map(z => [.2, .4, .6, .8].map(x => [.1, .3, .5, .7, .9].map(y => W.__lf.alphaAt(z.x + z.w * x, z.y + z.h * y) < 60 ? 1 : 0).join('')).join(''));
+    const z = W.__lf.zones()[4], cv = $('foil'), ev = (type, x, y) => cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, bubbles: true }));
+    ev('pointerdown', z.x + z.w * .15, z.y + z.h / 2); for (let i = 1; i <= 8; i++) ev('pointermove', z.x + z.w * (.15 + .7 * i / 8), z.y + z.h / 2); ev('pointerup', z.x + z.w * .85, z.y + z.h / 2); await idle();
+    eq(S().tk.open[4], false, 'one line across does not open it');
+    const was = bareAt(); ok(was[4].includes('1'), 'something is bare'); eq(was.filter(b => b.includes('1')).length, 1, 'only in that spot');
+    S().foil = 'gold'; W.__lf.save();
+    await open(412, 915, null); eq(bareAt().join(), was.join(), 'the same after a reload'); eq($('ticket').dataset.foil, 'silver', 'its own foil, though gold is picked now');
+    await open(915, 412, null); const side = bareAt(); ok(side[4].includes('1'), 'still bare on its side'); eq(side.filter(b => b.includes('1')).length, 1, 'in the same spot only'); eq($('ticket').dataset.foil, 'silver', 'the same foil');
+    await click('reveal'); eq(S().tk.st.length, 0, 'the strokes are let go with the paid ticket');
+    await buyWith(-1); eq($('ticket').dataset.foil, 'gold', 'the next ticket has the new foil');
+  });
+  await t('a save from before 1.0.10: a ticket with two spots open, no strokes and no foil of its own, opens and pays as it was', async () => {
+    await open(412, 915, fresh()); await pick('trio'); await buyWith(3); const o = JSON.parse(localStorage.getItem(KEY)), prize = o.tk.prize, had = o.credit;
+    delete o.tk.st; delete o.tk.foil; o.tk.open[0] = o.tk.open[4] = true;
+    await open(412, 915, JSON.stringify(o)); eq(S().credit, had, 'credit'); ok(S().tk.open[0] && S().tk.open[4] && !S().tk.open[1], 'the same spots open');
+    eq(W.__lf.foilAt(4), 0, 'clear'); ok(W.__lf.foilAt(1) > 200, 'covered'); await click('reveal'); eq(credit(), had + prize, 'paid');
+    o.tk.st = [[0, 'x'], 5]; await open(412, 915, JSON.stringify(o)); ok(!S().tk.paid && W.__lf.foilAt(1) > 200, 'damaged strokes are left out, the ticket stays');
+  });
+  await t('every ticket with every foil, scratched by hand with the coin and with the card: every spot opens, it pays its prize, one place or several', async () => {
+    const foils = ['silver', 'gold', 'copper', 'holo'];
+    for (const [n, id] of ORDER.entries()) for (const brush of ['coin', 'wide']) {
+      await open(412, 915, fresh({ credit: 9000000, foil: foils[(n + (brush === 'wide' ? 2 : 0)) % 4], brush })); await pick(id);
+      const ways = E().T[id].tiers.map((x, i) => [i, x.ways.length - 1]), few = [[-1, 0], ways[0], ways[2]];
+      for (const [tier, way] of few) { await buyWith(tier, way); const had = credit(), pr = S().tk.prize; for (let i = 0; i < S().tk.zones.length; i++) if (!S().tk.open[i]) await scratch(i, 12); ok(S().tk.paid, id + ' ' + brush + ': not finished'); eq(credit(), had + pr, id + ' ' + brush + ': paid'); if (!$('cel').hidden) $('cel').click(); }
+    }
+  });
+  await t('a win with motion on: the money is saved before anything moves, winners light one after another, the credit counts up as coins land, then all rests', async () => {
+    await open(412, 915, fresh()); await pick('trio'); W.__lf.fast = false; W.__lf.force(2); $('buy').click(); await sleep(600);
+    const had = credit(), pr = S().tk.prize; $('reveal').click(); while (!S().tk.paid) await sleep(10);
+    eq(JSON.parse(localStorage.getItem(KEY)).credit, had + pr, 'saved at once'); eq(txt('vCredit'), money(had), 'the screen waits for the coins'); eq(txt('vLast'), '\u2014', 'and does not tell the win yet'); eq(txt('msg'), 'All spots uncovered', 'nor in words'); eq(qa('.z.hit').length, 0, 'nor lit');
+    const seen = new Set(); for (let i = 0; i < 60 && qa('.z.hit').length < 3; i++) { seen.add(qa('.z.hit').length); await sleep(20); } ok(seen.has(1) && seen.has(2), 'one after another: ' + [...seen]);
+    for (let i = 0; i < 40 && !/Winner/.test(txt('msg')); i++) { ok(!W.document.querySelector('#fx canvas'), 'coins before the words'); await sleep(20); } ok(/Winner/.test(txt('msg')), 'then it is said'); await sleep(2400); eq(txt('vCredit'), money(had + pr), 'all of it arrived'); ok(!W.document.querySelector('#fx canvas'), 'no coins left over');
+    const run = () => W.document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest?.('#stage')).map(a => a.effect.target.closest('.z')?.dataset.i ?? a.animationName);
+    let busyT = 0; for (let i = 0; i < 30; i++) { const r = new Set(run()); ok(r.size <= 1, 'more than one picture moves: ' + [...r]); if (r.size) busyT++; for (const n of r) ok(q('.z[data-i="' + n + '"]').classList.contains('hit'), 'a loser moves'); await sleep(100); }
+    ok(busyT < 28, 'it rests in between');
+    // buying at once, with the prize still on its way: nothing is lost and the screen is right
+    W.__lf.force(2); $('buy').click(); await sleep(550); const c = credit(); $('reveal').click(); while (!S().tk.paid) await sleep(10); await sleep(1500); $('buy').click(); eq(credit(), c + pr - 100, 'paid and bought'); eq(txt('vCredit'), money(c + pr - 100), 'shown');
+    await sleep(600); eq(qa('.ticket').length, 1, 'the old ticket is gone'); W.__lf.fast = true;
+  });
   await t('the page closed mid-scratch, finger still down: the spots it opened stay open, the credit is as it was', async () => {
     await open(412, 915, fresh());
     await pick('pearl');
@@ -756,27 +799,25 @@ function checkHome(label) {
   await t('the shop at rest is cheap to draw: only slides, one round clip around the light, none on a grey ticket, all still behind the Menu and on a ticket', async () => {
     await open(1280, 800, fresh({ credit: 450 }), 'home'); W.__lf.fast = false; await sleep(50);
     const all = moving(), light = a => a.effect.pseudoElement === '::after';
-    eq(all.filter(a => !light(a)).length, 6, 'six tickets float'); eq(all.filter(light).length, 3, 'light only on the three you can afford');
+    eq(all.filter(a => !light(a)).length, 0, 'the tickets stand still on their rack'); eq(all.filter(light).length, 3, 'light only on the three you can afford');
     for (const a of all) for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) ok(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate'].includes(p), a.animationName + ' animates ' + p);
     for (const c of qa('.card')) {
       eq(W.getComputedStyle(c).overflow, 'visible', c.dataset.t + ': a second round clip around the light');
       for (const e of c.children) { const r = rect(e), o = rect(c); ok(r.left >= o.left && r.right <= o.right + .5 && r.top >= o.top && r.bottom <= o.bottom + .5, c.dataset.t + ': ' + e.className + ' reaches past the ticket'); }
     }
     $('menuBtn').click(); await sleep(50); eq(moving().length, 0, 'still behind the Menu');
-    $('menuClose').click(); await sleep(50); eq(moving().length, 9, 'and moving again after it');
-    W.__lf.show('trio'); await sleep(50); eq(moving().filter(a => a.effect.target.closest('#home')).length, 0, 'the shop stops while a ticket is open');
+    $('menuClose').click(); await sleep(50); eq(moving().length, 3, 'and moving again after it');
+    W.__lf.show('trio'); await sleep(900); eq(moving().filter(a => a.effect.target.closest('#home')).length, 0, 'the shop stops while a ticket is open');
     W.__lf.fast = true;
   });
 
-  await t('the shop rests between glints: the float is drawn at most 32 times a second, never further than 0.15px at once, and no light moves for most of the time', async () => {
+  await t('the shop rests between glints: no light moves for most of the time; a ledge under every row, the tickets in front of nothing else', async () => {
     await open(412, 915, fresh(), 'home'); W.__lf.fast = false; await sleep(50);
-    const as = moving(), fl = as.filter(a => a.animationName === 'cfloat'), li = as.filter(a => a.animationName === 'sheenC'); eq(fl.length + ',' + li.length, '6,6', 'moving');
+    const as = moving(), li = as.filter(a => a.animationName === 'sheenC'); eq(as.length + ',' + li.length, '6,6', 'moving');
+    { const rows = [...new Set(qa('.card').map(c => Math.round(rect(c).bottom)))], led = qa('.ledge').map(rect).filter(r => r.height); eq(led.length, rows.length, 'one ledge a row'); led.forEach((r, i) => ok(r.top < rows[i] && r.bottom > rows[i] && rows[i] - r.top <= 4, 'the tickets of row ' + (i + 1) + ' stand on it')); }
     as.forEach(a => a.pause());
-    const y = c => parseFloat(W.getComputedStyle(c).translate.split(' ')[1]) || 0, x = c => W.getComputedStyle(c.querySelector('.cf'), '::after').transform;
+    const x = c => W.getComputedStyle(c.querySelector('.cf'), '::after').transform;
     const at = (list, ms, f) => { list.forEach(a => { a.currentTime = ms; }); return qa('.card').map(f); };
-    let was = at(fl, 7202, y), n = 0, far = 0, lo = 0, hi = -9;
-    for (let ms = 7207; ms <= 10802; ms += 5) { const now = at(fl, ms, y); if (now.some((v, i) => v !== was[i])) n++; now.forEach((v, i) => { far = Math.max(far, Math.abs(v - was[i])); lo = Math.min(lo, v); hi = Math.max(hi, v); }); was = now; }
-    ok(n >= 90 && n <= 3.6 * 32, 'the float is drawn ' + (n / 3.6).toFixed(0) + ' times a second'); ok(far <= .15, 'one step is ' + far.toFixed(3) + 'px'); eq(lo + ',' + hi, '-4,0', 'floats 4px as before');
     let still = 0, m = 0, w0 = at(li, 14400, x).join(); for (let ms = 14420; ms <= 21600; ms += 20) { const now = at(li, ms, x).join(); m++; if (now === w0) still++; w0 = now; }
     ok(still / m >= .6 && still / m < .9, 'the light rests ' + (still / m * 100).toFixed(0) + '% of the time');
     W.__lf.fast = true;
@@ -1003,7 +1044,10 @@ function checkHome(label) {
             if (view === 'ticket') for (const t0 = Date.now(); !inside(rect($('ticket')), rect($('stage')), 1) && Date.now() - t0 < 3000;) await sleep(50);
             // side by side the stat bar sits in the middle of its half: there the ticket's half reaches the bottom of the safe zone
             const side = sideways(), top = rect(q('.top')).top, bottom = h - rect(side ? $(view === 'home' ? 'home' : 'stage') : $('panel')).bottom, big = w >= 900 && h >= 600 ? 14 : 0;
-            ok(Math.abs(top - Math.max(big, wantTop)) <= 1, `${N}${view}: the header starts ${top.toFixed(1)}px from the top, not ${Math.max(big, wantTop)} (bar ${bt})`);
+            // a laptop's ticket stands beside a middle block of header, buttons and stat bar: there the ticket is what starts at the top
+            const block = side && h > 620;
+            if (block) ok(rect($('stage')).top >= wantTop && rect($('stage')).top <= Math.max(big, wantTop) + 1, `${N}${view}: the ticket's half starts ${rect($('stage')).top.toFixed(1)}px from the top`);
+            else ok(Math.abs(top - Math.max(big, wantTop)) <= 1, `${N}${view}: the header starts ${top.toFixed(1)}px from the top, not ${Math.max(big, wantTop)} (bar ${bt})`);
             ok(Math.abs(bottom - Math.max(big, wantBottom)) <= 1, `${N}${view}: the stat bar ends ${bottom.toFixed(1)}px from the bottom, not ${Math.max(big, wantBottom)} (bar ${bb})`);
             if (view === 'home') {
               checkHome(N + 'home');
@@ -1172,6 +1216,7 @@ function checkHome(label) {
       // a browser that cannot measure from the capitals (text-box, before Chrome 133) rounds the font's height and its place to whole pixels: up to 1.5px on this page
       const most = W.CSS.supports('text-box', 'trim-both cap alphabetic') ? .5 : 1.5, seen = {};
       const look = (sel, box) => { for (const el of qa(sel)) {
+        if (!el.textContent.trim()) continue;   // a picture, not words
         const words = W.document.createRange(); words.selectNodeContents([...el.childNodes].find(c => c.nodeType === 3 && c.data.trim()) || el);   // its own text, without a small word beside it
         if (!el.checkVisibility({ visibilityProperty: true }) || new Set([...words.getClientRects()].map(r => Math.round(r.top / 4))).size > 1) continue;   // one line only
         seen[sel] = 1; const o = offMiddle(el, box ? el.closest(box) : el); if (!(Math.abs(o) <= most)) faults.push(`${k * 100}% ${sel} "${el.textContent.trim()}" ${o.toFixed(2)}px`);
@@ -1182,9 +1227,9 @@ function checkHome(label) {
       W.__lf.force(0); $('buy').click(); await sleep(30); $('reveal').click(); for (let i = 0; i < 100 && (W.__lf.busy || !W.__lf.S.tk.paid); i++) await sleep(20);
       if (!$('cel').hidden) $('cel').click(); look('.z .big:only-child', '.z'); look('#msg span');
       $('menuBtn').click(); look('.mtab');
-      for (const tb of qa('.mtab')) { tb.click(); await sleep(10); if (tb.id === 'mt-more') $('credReset').click(); for (const s of ['.tile b', '.pill', '.seg button', '.theme b', '#menu button.side']) look(s); }
+      for (const tb of qa('.mtab')) { tb.click(); await sleep(10); if (tb.id === 'mt-more') $('credReset').click(); for (const s of ['.tile b', '.pill', '.seg button', '#menu button.side']) look(s); }
       $('menuClose').click(); W.__lf.S.credit = 50; $('back').click(); await sleep(20); look('#reset');
-      for (const s of ['.cf b', '#msg span', '#reveal', '.tu b', '.z .big:only-child', '.mtab', '.tile b', '.pill', '.seg button', '.theme b', '#menu button.side', '#reset']) ok(seen[s] || (s === '#reset' && k > 1), `${k * 100}% ${s} was not measured`);
+      for (const s of ['.cf b', '#msg span', '#reveal', '.tu b', '.z .big:only-child', '.mtab', '.tile b', '.pill', '.seg button', '#menu button.side', '#reset']) ok(seen[s] || (s === '#reset' && k > 1), `${k * 100}% ${s} was not measured`);
     }
     ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
   });
