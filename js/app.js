@@ -287,8 +287,15 @@ function paintSheet(g, W, H, tw, k, col) {
   for (let y = -H; y < H; y += step) for (let x = -W; x < W; x += step * 1.6) { const odd = Math.round(y / step) & 1; g.fillText(odd ? '\u2605' : '\u25C6', x + (odd ? step * 0.8 : 0), y); }
   g.restore();
 }
-// the last sheet is kept: the next ticket of the same foil and size starts with a copy
+let measuring = false;                                   // (warm, below: a ticket laid out but not shown gets no foil)
+// the last sheet is kept: the next ticket of the same foil and width starts with a copy (a lower scratch area takes the top part)
 let sheet = null, sheetKey = '';
+function makeSheet(foil, W, H) {
+  const k = dpr(), key = [foil, W, k].join();
+  if (key === sheetKey && sheet.height >= H && sheet.height <= H * 1.3) return;
+  sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H;
+  paintSheet(sheet.getContext('2d'), W, H, TW * k, k, foilColours($('ticket'))); sheetKey = key;
+}
 function paintFoil() {
   const tk = shown(), k = dpr(), tw = TW * k, W = cv.width, H = cv.height, foil = foilName();
   $('ticket').dataset.foil = foil;
@@ -302,11 +309,8 @@ function paintFoil() {
   rects.forEach((q, i) => {
     for (let y = Math.floor((q.y + q.h * .1) / c); y <= (q.y + q.h * .9) / c && y < ny; y++) for (let x = Math.floor((q.x + q.w * .1) / c); x <= (q.x + q.w * .9) / c && x < nx; x++) { G.zone[y * nx + x] = i; G.all[i]++; }
   });
-  const key = [foil, W, H, k].join();
-  if (key !== sheetKey) {
-    sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H;
-    paintSheet(sheet.getContext('2d'), W, H, tw, k, foilColours($('ticket'))); sheetKey = key;
-  }
+  if (measuring) return;
+  makeSheet(foil, W, H);
   cx.drawImage(sheet, 0, 0);
   if (!tk) {
     // not bought yet: a stamp across the middle
@@ -692,6 +696,9 @@ function settle() {                                      // whatever is still be
   if (shown()?.paid) lightAll();
   $('vCredit').textContent = fmt(S.credit);
 }
+// a big win's name, colour, lettering and glow, by how many times its price the ticket paid
+const tierOf = x => (x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb,#ff9ae6 45%,#ff3fb8 80%,#8a0f62)', 'drop-shadow(0 4px 0 #4a0634) drop-shadow(0 0 24px #ff5ad1aa)']
+  : x >= 25 ? ['Mega win!', '#5ad1ff', 'linear-gradient(#f0fbff,#9ae6ff 45%,#2fb4ff 80%,#0b4f8a)', 'drop-shadow(0 4px 0 #062a4a) drop-shadow(0 0 24px #5ad1ffaa)'] : ['Big win!', '#ffc83a']);
 // the whole ticket is uncovered: pay what it shows
 function finish() {
   const tk = S.tk;
@@ -713,8 +720,7 @@ function finish() {
   const reward = () => {
     if (!big) { play('win', 0.8); if (!calm) { payCoins(win); return; } bumpEl($('vCredit')); return; }
     // a big ticket gets the whole screen, like the slot's big wins: Big, Mega or Epic by how many times its price it paid
-    const x = win / t.price, tier = x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb,#ff9ae6 45%,#ff3fb8 80%,#8a0f62)', 'drop-shadow(0 4px 0 #4a0634) drop-shadow(0 0 24px #ff5ad1aa)']
-      : x >= 25 ? ['Mega win!', '#5ad1ff', 'linear-gradient(#f0fbff,#9ae6ff 45%,#2fb4ff 80%,#0b4f8a)', 'drop-shadow(0 4px 0 #062a4a) drop-shadow(0 0 24px #5ad1ffaa)'] : ['Big win!', '#ffc83a'];
+    const x = win / t.price, tier = tierOf(x);
     celebrate({ title: tier[0], rc: tier[1], grad: tier[2], shadow: tier[3], line: `${t.name} \u00b7 ${Math.floor(x)}\u00d7 the ticket`, amount: win,
       coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`], sound: () => play('big', .9) });
   };
@@ -722,6 +728,7 @@ function finish() {
   // first the whole ticket is bare; then the winners light up one after another; then it is said; and only then the coins come
   lastWin = before; if (win) shownCredit = S.credit - win;
   busy = big; note = 'All spots uncovered'; render();
+  if (big) later(CRUMBLE / 2, () => celRays(tierOf(win / t.price)[1]));      // the win screen's rays are ready before it comes
   const gs = winGroups(tk), gap = Math.min(190, 700 / Math.max(1, gs.length)), bareAt = CRUMBLE + DROP + 40, lit = bareAt + gs.length * gap;
   later(CRUMBLE, dropFoil);
   if (!win) { later(bareAt, () => { showing = []; lightAll(); say(); glint(); }); return; }
@@ -731,7 +738,12 @@ function finish() {
     play('tick', 0.3);
   }));
   later(lit + 100, () => { if (!big) say(); });
-  later(lit + (big ? 380 : 340), () => { showing = []; if (big) { shownCredit = null; busy = false; reward(); say(); } else reward(); });
+  later(lit + (big ? 380 : 340), () => {
+    showing = [];
+    // the words under the win screen come once it covers them: its first picture has enough to draw
+    if (big) { shownCredit = null; busy = false; later(300, () => { showing = []; say(); }); }
+    reward();
+  });
 }
 // one soft glint over Buy after a ticket without a prize
 function glint() { const b = $('buy'); b.classList.remove('glint'); void b.offsetWidth; b.classList.add('glint'); setTimeout(() => b.classList.remove('glint'), 1000); }
@@ -752,8 +764,8 @@ function payCoins(win) {
       const f = (now - t0 - o.d) / o.t;
       if (f < 0 || o.in) continue;
       if (f >= 1) { o.in = true; landed++; shownCredit = base + Math.round(win * landed / n); v.textContent = fmt(shownCredit); if (landed % 3 === 1) play('chip', 0.3); continue; }
-      const e = f * f * (3 - 2 * f), q = 1 - e, x = q * q * o.x + 2 * q * e * o.mx + e * e * tx, y = q * q * o.y + 2 * q * e * o.my + e * e * ty, s = coinPic(r, k, o.a + f * 9), z = Math.min(1, .5 + f * 4) * (1 - e * .25);
-      g.setTransform(z, 0, 0, z, x * k, y * k); g.drawImage(s, -s.width / 2, -s.height / 2);
+      const e = f * f * (3 - 2 * f), q = 1 - e, x = q * q * o.x + 2 * q * e * o.mx + e * e * tx, y = q * q * o.y + 2 * q * e * o.my + e * e * ty, s = coinPic(r, k, o.a + f * 9), d = s.d, z = Math.min(1, .5 + f * 4) * (1 - e * .25);
+      g.setTransform(z, 0, 0, z, x * k, y * k); g.drawImage(s.o, s.x, 0, d, d, -d / 2, -d / 2, d, d);
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (landed < n) requestAnimationFrame(step); else { coinRun = 0; shownCredit = null; c.remove(); v.textContent = fmt(S.credit); fitVal(v); bumpEl(v); }
@@ -776,8 +788,8 @@ function buy(feed = true) {
   save();
   note = ''; play('chip', 0.7);
   const old = buildTicket(feed && !calmly());
-  if (old) feedIn(old);
-  render();
+  if (old) { feedIn(old); $('buy').disabled = true; requestAnimationFrame(render); }    // (the texts a frame later, as in goHome)
+  else render();
   return true;
 }
 // ---------- home: the six tickets; tap one to open it ----------
@@ -787,11 +799,12 @@ function openTicket(id, purchase = true) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
   settle(); still();
   const card = document.querySelector(`.card[data-t="${id}"]`), home = $('home').getBoundingClientRect(), a = isHome() && !calmly() ? card.getBoundingClientRect() : null;
+  if (a) a.pad = getComputedStyle(card).padding;
   $('app').classList.remove('home');
   const buys = purchase && !inPlay() && S.credit >= E.T[id].price;
   setTheme(id, !buys);                                  // a ticket that is bought at once is built once, by buy()
   if (buys) buy(false); else { fit(); if (purchase && !inPlay()) buy(); render(); }
-  if (a) { place($('home'), home, 1); $('home').style.display = 'block'; between(card, a, ticketBox(), true, () => { $('home').style.cssText = ''; }); }
+  if (a) { const b = ticketBox(); place($('home'), home, 1); $('home').style.display = 'block'; between(card, a, b, true, () => { $('home').style.cssText = ''; }); }
   play('tick', 0.3);
   return true;
 }
@@ -801,18 +814,22 @@ function goHome() {
   settle(); still();
   const st = $('stage'), r = st.getBoundingClientRect(), b = ticketBox();
   $('app').classList.add('home');
-  render(); fitCards();
-  if (!calmly()) {
-    const card = document.querySelector(`.card[data-t="${S.theme}"]`), a = card.getBoundingClientRect();
+  // measured in one go, before anything else changes
+  const card = document.querySelector(`.card[data-t="${S.theme}"]`), a = card.getBoundingClientRect(); a.pad = getComputedStyle(card).padding; fitCards();
+  if (calmly()) render();
+  else {
     place(st, r, 2);
     between(card, a, b, false, () => { st.style.cssText = ''; });
+    requestAnimationFrame(render);                      // the texts below follow a frame later: the first frame has enough to do
   }
   play('tick', 0.2);
   return true;
 }
 // every name on one line, all in the same size: the longest sets it
 function fitCards() {
-  if (!$('grid').offsetWidth) return;   // hidden behind a ticket: nothing to measure, the size found before stays
+  const g = $('grid'), key = [g.offsetWidth, g.offsetHeight, fit.tz].join();
+  if (!g.offsetWidth || g.fitKey === key) return;       // hidden behind a ticket, or measured at this size already: the size found before stays
+  g.fitKey = key;
   const ns = [...document.querySelectorAll('.cn')];
   ns.forEach(n => n.parentElement.style.setProperty('--k', 1));
   let k = 1;
@@ -846,7 +863,7 @@ const onto = (a, b, f, turn) => `translate(${((b.left + b.width / 2 - a.left - a
 // between its place in the shop (card) and its full size a ticket turns over: the shop's print is on one side, the foil on the other
 function between(card, a, b, open, done) {
   const face = card.cloneNode(true), dir = open ? 'normal' : 'reverse';
-  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = getComputedStyle(card).padding;   // (its own is a share of the shop's width)
+  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = a.pad;   // (its own is a share of the shop's width)
   $('fx').append(face); card.style.visibility = 'hidden';
   const h = .45, back = [{ transform: onto(b, a, 1, -180), visibility: 'hidden' }, { transform: onto(b, a, 1 - h, -90), visibility: 'visible', offset: h }, { transform: onto(b, a, 0, 0), visibility: 'visible' }];
   const list = [
@@ -892,13 +909,17 @@ function setMsg(text, tone = '') {
 }
 // text too long for its box gets smaller type instead of being cut off: measured once, then checked
 function shrink(el, room, min) {
+  // measured for these words in this place already: nothing to do
+  const key = () => [el.textContent, room.box ? room.box.clientWidth : room(), innerWidth, innerHeight, fit.tz].join('|'), k0 = key();
+  if (el.fitKey === k0) return;
+  el.fitKey = k0;
   el.style.fontSize = '';
   const was = parseFloat(getComputedStyle(el).fontSize), need = el.scrollWidth;
   if (need <= room() + .5) return;
   let px = Math.min(was - .5, Math.ceil(was * room() / need * 2) / 2 + .5);
   do el.style.fontSize = Math.max(min, px) + 'px'; while (el.scrollWidth > room() + .5 && (px -= .5) >= min);
 }
-function fitMsg() { const m = $('msg'), s = m.firstElementChild; shrink(s, () => Math.min(s.clientWidth, m.clientWidth), 10); }
+function fitMsg() { const m = $('msg'), s = m.firstElementChild; shrink(s, Object.assign(() => Math.min(s.clientWidth, m.clientWidth), { box: m }), 10); }
 function message() {
   const tk = shown(), t = T();
   if (note) return setMsg(note, noteTone);
@@ -925,7 +946,7 @@ function render() {
   const last = lastWin === undefined ? S.last : lastWin;  // a win is not told before it is seen
   l.textContent = last == null ? '\u2014' : fmt(last);
   l.classList.toggle('pos', last > 0);
-  for (const b of document.querySelectorAll('#panel b')) { const f = b.textContent + '|' + b.clientWidth; if (b.dataset.fit !== f) { fitVal(b); b.dataset.fit = f; } }
+  document.querySelectorAll('#panel b').forEach(fitVal);
   $('buyPrice').textContent = fmt(t.price);
   $('buy').disabled = busy || live || S.credit < t.price;
   $('reveal').disabled = busy || !live;
@@ -993,6 +1014,8 @@ function renderMenu(confirming = false) {
   $('credAsk').textContent = `Set your credit from ${fmt(S.credit)} to ${fmt(START)}?`;
   document.querySelectorAll('.foilopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.foil === S.foil)));
   document.querySelectorAll('.brushopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.brush === S.brush)));
+  // the tools' pictures are drawn when the Menu first opens, not while the page starts
+  if (!drawPreview.tools) { drawPreview.tools = true; document.querySelectorAll('.toolpic').forEach(c => drawTool(c.getContext('2d'), c.dataset.tool, c.width)); }
   drawPreview();
   $('foilNote').textContent = live ? 'A new foil starts with your next ticket.' : '';
   fitTiles();
@@ -1010,7 +1033,6 @@ function drawPreview() {
   g.translate(858 - tx * s, 126 - ty * s); drawTool(g, S.brush, s);
 }
 function buildStatic() {
-  document.querySelectorAll('.toolpic').forEach(c => drawTool(c.getContext('2d'), c.dataset.tool, c.width));
   $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
     return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('') + '<i class="ledge"></i>'.repeat(3);   // the rack: a thin ledge under each row
   $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false">${badge(id)}${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
@@ -1098,7 +1120,7 @@ ro.observe($('stage')); ro.observe($('grid')); ro.observe($('textSize'));   // (
 const cel = document.createElement('div');
 cel.id = 'cel'; cel.hidden = true;
 cel.setAttribute('role', 'dialog'); cel.setAttribute('aria-modal', 'true'); cel.setAttribute('aria-labelledby', 'celTitle'); cel.setAttribute('aria-describedby', 'celLine celAmt celSub');
-cel.innerHTML = '<div class="rays" aria-hidden="true"></div><canvas aria-hidden="true"></canvas><div class="box"><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
+cel.innerHTML = '<canvas class="rays" width="1024" height="1024" aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="box"><h2 id="celTitle"></h2><p id="celLine"></p><p id="celAmt"></p><p id="celSub"></p><p class="hint">Tap to continue</p></div>';
 document.body.append(cel);
 cel.addEventListener('cancel', () => celShut?.());        // the app's back button (app/native.js)
 // the phone's status bar takes the colour at the very top of the screen: the page's, or, while a big win covers it,
@@ -1106,9 +1128,19 @@ cel.addEventListener('cancel', () => celShut?.());        // the app's back butt
 const THEME_COLOR = document.querySelector('meta[name=theme-color]')?.content || '#33265a', CEL_TOP = '#030205';
 const statusBar = c => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
 let coverT = 0, celShut = null;   // celShut closes the win on screen at once
+// the turning rays: soft and faint, so they are drawn once at 1024 dots and stretched. Drawn by the page at full size (three times
+// that each way) they held up the first picture of a win
+function celRays(col) {
+  const c = cel.querySelector('.rays'), g = c.getContext('2d'), m = c.width / 2;
+  if (c.dataset.c === col) return;
+  c.dataset.c = col; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 2 * m, 2 * m); g.fillStyle = col; g.beginPath();
+  for (let n = 0; n < 18; n++) { const a = (n * 20 - 90) * Math.PI / 180; g.moveTo(m, m); g.arc(m, m, m, a, a + 7 * Math.PI / 180); }
+  g.fill(); g.globalCompositeOperation = 'destination-in';
+  const f = g.createRadialGradient(m, m, 0, m, m, m); f.addColorStop(.1, '#000'); f.addColorStop(.7, '#0000'); g.fillStyle = f; g.fillRect(0, 0, 2 * m, 2 * m);
+}
 function celebrate(o) {
   const q = s => cel.querySelector(s), amt = q('#celAmt');
-  cel.style.setProperty('--rc', o.rc);
+  cel.style.setProperty('--rc', o.rc); celRays(o.rc);
   if (o.grad) cel.style.setProperty('--grad', o.grad); else cel.style.removeProperty('--grad');
   if (o.shadow) cel.style.setProperty('--tsh', o.shadow); else cel.style.removeProperty('--tsh');
   q('#celTitle').textContent = o.title; q('#celLine').textContent = o.line || '';
@@ -1119,7 +1151,7 @@ function celebrate(o) {
   for (const x of [q('#celTitle'), amt]) { if (x === amt) x.textContent = final; shrink(x, () => x.clientWidth, 16); }
   celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
   const calm = CEL_FAST() || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cv = q('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  const cv = q('canvas:not(.rays)'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
   const N = !o.coins || CEL_FAST() ? 0 : calm ? 12 : o.coins;
   const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: 8 + (Math.random() * 5 | 0) * 2, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
@@ -1132,8 +1164,9 @@ function celebrate(o) {
     ctx.clearRect(0, 0, W, H);
     for (const c of coins) {
       if (!calm) { c.vy += .12 * dpr * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; if (c.y - c.r * dpr > H) { c.y = -c.r * dpr * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
-      const s = coinPic(c.r, dpr, c.a);
-      ctx.drawImage(s, c.x - s.width / 2, c.y - s.height / 2);
+      if (c.y < -c.r * dpr * 1.3) continue;               // still above the screen
+      const s = coinPic(c.r, dpr, c.a), d = s.d;
+      ctx.drawImage(s.o, s.x, 0, d, d, c.x - d / 2, c.y - d / 2, d, d);
     }
     if (!calm) requestAnimationFrame(draw);
   };
@@ -1164,17 +1197,18 @@ function celebrate(o) {
 // one coin of the rain, drawn once for its size: the gradient, its dark rim and its light inner ring
 const COINS = new Map(), TURNS = 12;
 function coinPic(r, dpr, a) {
-  const t = Math.floor(((a / Math.PI) % 1 + 1) % 1 * TURNS), key = r + ':' + dpr + ':' + t; let o = COINS.get(key);
+  const t = Math.floor(((a / Math.PI) % 1 + 1) % 1 * TURNS), key = r + ':' + dpr, m = Math.ceil(r * dpr * 1.2) + 1; let o = COINS.get(key);
+  // all turns of one size on one strip: the graphics chip gets one picture a size, not twelve
   if (!o) {
-    const m = Math.ceil(r * dpr * 1.2) + 1, g = (o = document.createElement('canvas')).getContext('2d');
-    o.width = o.height = m * 2; g.translate(m, m); coinTurned(g, r * dpr, t / TURNS * Math.PI);
+    const g = (o = document.createElement('canvas')).getContext('2d'); o.width = m * 2 * TURNS; o.height = m * 2;
+    for (let n = 0; n < TURNS; n++) { g.setTransform(1, 0, 0, 1, m * (2 * n + 1), m); coinTurned(g, r * dpr, n / TURNS * Math.PI); }
     COINS.set(key, o);
   }
-  return o;
+  return { o, x: t * m * 2, d: m * 2 };
 }
 // drawn ahead, one size at a time while the page is idle, so a big win's first frame only copies them
 const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
-idle(function ahead(d, r = 8) { for (let t = 0; t < TURNS; t++) coinPic(r, Math.min(2, devicePixelRatio || 1), t / TURNS * Math.PI + .01); if (r < 16) idle(() => ahead(d, r + 2), { timeout: 2000 }); }, { timeout: 2000 });
+idle(function ahead(d, r = 8) { coinPic(r, Math.min(2, devicePixelRatio || 1), 0); if (r < 16) idle(() => ahead(d, r + 2), { timeout: 2000 }); }, { timeout: 2000 });
 // the words of an element, counted per line they sit on
 function celRows(x) {
   const out = new Map(), tw = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), rg = document.createRange();
@@ -1190,6 +1224,20 @@ function celNoLone(x) {
   let fs = parseFloat(getComputedStyle(x).fontSize), k = 0;
   const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
   while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
+}
+// the first ticket is made ready while the shop rests, in small steps, one each quiet moment, so a tap never waits for more than one:
+// first it is laid out (between two frames: the page takes the ticket's layout and is back in the shop's before anything is shown),
+// then its foil is painted
+function warm() {
+  if (!isHome() || calmly()) return;
+  if ($('fx').firstChild || document.hidden || $('menu').open) { setTimeout(() => idle(warm, { timeout: 2000 }), 1000); return; }
+  const home = $('home'), app = $('app');
+  place(home, home.getBoundingClientRect(), 1); home.style.display = 'block';      // (hidden, the shop's lights would start again)
+  app.classList.remove('home'); measuring = true;
+  try { fitted = ''; fit(); } finally { measuring = false; fitted = ''; app.classList.add('home'); home.style.cssText = ''; }
+  const W = cv.width, H = cv.height;
+  // (the colours are read from the ticket: one still printed with another foil would give the wrong ones)
+  idle(() => { if (isHome() && $('ticket').dataset.foil === S.foil) makeSheet(S.foil, W, H); }, { timeout: 2000 });
 }
 const CEL_FAST = () => fast, CEL_TICK = () => play('chip', .35);
 
@@ -1228,7 +1276,7 @@ addEventListener('popstate', () => {
 { const o = new MutationObserver(syncBack); o.observe($('app'), { attributeFilter: ['class'] }); o.observe($('menu'), { attributeFilter: ['open'] }); o.observe(cel, { attributeFilter: ['hidden'] }); }
 syncBack();
 life();
-document.fonts?.ready.then(() => { fitCards(); sheetKey = ''; if (!down) { fitted = ''; fit(); } });
+document.fonts?.ready.then(() => { document.querySelectorAll('#grid,#panel b,#msg span').forEach(e => { e.fitKey = null; }); fitCards(); document.querySelectorAll('#panel b').forEach(fitVal); fitMsg(); sheetKey = ''; if (!down) { fitted = ''; fit(); } idle(warm, { timeout: 2000 }); });
 if (TEST) window.__lf = {
   celebrate,
   get S() { return S; }, get busy() { return busy; }, get leaving() { return leaving; }, E, save,
