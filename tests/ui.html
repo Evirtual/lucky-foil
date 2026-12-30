@@ -674,7 +674,7 @@ function checkHome(label) {
     let busyT = 0; for (let i = 0; i < 30; i++) { const r = new Set(run()); ok(r.size <= 1, 'more than one picture moves: ' + [...r]); if (r.size) busyT++; for (const n of r) ok(q('.z[data-i="' + n + '"]').classList.contains('hit'), 'a loser moves'); await sleep(100); }
     ok(busyT < 28, 'it rests in between');
     // buying at once, with the prize still on its way: nothing is lost and the screen is right
-    W.__lf.force(2); $('buy').click(); await sleep(550); const c = credit(); $('reveal').click(); while (!S().tk.paid) await sleep(10); await sleep(1500); $('buy').click(); eq(credit(), c + pr - 100, 'paid and bought'); eq(txt('vCredit'), money(c + pr - 100), 'shown');
+    W.__lf.force(2); $('buy').click(); await sleep(550); const c = credit(); $('reveal').click(); while (!S().tk.paid) await sleep(10); await sleep(1500); $('buy').click(); eq(credit(), c + pr - 100, 'paid and bought'); await sleep(60); eq(txt('vCredit'), money(c + pr - 100), 'shown');
     await sleep(600); eq(qa('.ticket').length, 1, 'the old ticket is gone'); W.__lf.fast = true;
   });
   await t('the page closed mid-scratch, finger still down: the spots it opened stay open, the credit is as it was', async () => {
@@ -723,7 +723,9 @@ function checkHome(label) {
     await open(412, 915, fresh({ credit: 499900, tk }), 'home');
     eq(credit(), 501900, 'paid on load'); eq(S().tk.paid, true, 'marked paid');
     ok(!$('cel').hidden && txt('celTitle') === 'Big win!', 'the big win is celebrated');
-    eq(txt('vCredit'), '5,019.00', 'the screen shows the new credit');
+    eq(JSON.parse(localStorage.getItem(KEY)).credit, 501900, 'saved before anything is shown');
+    await sleep(450);                                   // the texts under the win screen follow 0.3 s after it, when it covers them
+    ok(!$('cel').hidden, 'still celebrating'); eq(txt('vCredit'), '5,019.00', 'the screen shows the new credit');
     ok(/^Big win! This ticket pays 20\.00/.test(txt('msg')), 'says what it paid: ' + txt('msg'));
     eq(JSON.parse(localStorage.getItem(KEY)).credit, 501900, 'saved');
     await open(412, 915, null, 'home');
@@ -1234,14 +1236,15 @@ function checkHome(label) {
     ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
   });
 
-  for (const [w, h] of [[280, 653], [412, 919], [844, 390], [1366, 768]]) await t(`big text ${w}x${h}: with the phone's text at 130% nothing on a ticket, in the shop or in the bottom panel is cut off or runs into its neighbour`, async () => {
+  for (const [w, h] of [[280, 653], [412, 919], [844, 390], [1366, 768]]) await t(`big text ${w}x${h}: with the phone's text at 85% or 130% nothing on a ticket, in the shop or in the bottom panel is cut off or runs into its neighbour`, async () => {
     const faults = [], sizes = {}, scale = { now: 1 }, px = e => parseFloat(W.getComputedStyle(e).fontSize) * (e.style.fontSize ? scale.now : 1);   // (a phone also scales a size set by the script, scaleText does not)
     const words = e => { const g = W.document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
     const within = (e, box, what) => { const a = words(e), b = rect(box), m = (a.top + a.bottom) / 2, c = px(e) * .36; if (a.left < b.left - 1 || a.right > b.right + 1 || m - c < b.top - .5 || m + c > b.bottom + .5) faults.push(what + ' "' + e.textContent.trim() + '"'); };
-    for (const k of [1, 1.3]) {
+    for (const k of [1, .85, 1.3]) {
       await open(w, h, fresh()); if (k !== 1) scaleText(k);
       scale.now = k; await W.document.fonts.ready; await sleep(200);   // the page sees the new text size by itself
-      const see = (key, p) => { if (k === 1) sizes[key] = p; else if (Math.abs(p / sizes[key] - 1) > .04 && Math.abs(p - sizes[key]) > .6) faults.push(`${key} ${sizes[key]}px became ${p.toFixed(1)}px`); };
+      const see = (key, p) => { if (k === 1) sizes[key] = p; else if (k < 1 && p <= sizes[key] && p >= sizes[key] * k * .96) return;   // smaller type was asked for: down to that, not less
+        else if (Math.abs(p / sizes[key] - 1) > .04 && Math.abs(p - sizes[key]) > .6) faults.push(`${key} ${sizes[key]}px became ${p.toFixed(1)}px`); };
       if (!$('app').classList.contains('home')) $('back').click(); await sleep(250);   // (the names are fitted when the shop is first drawn)
       const shop = () => { for (const c of qa('.card')) { within(c.querySelector('.cn'), c, 'name'); within(c.querySelector('.cf b'), c.querySelector('.cf'), 'price'); within(c.querySelector('.cw b'), c, 'top prize'); } };
       shop(); see('card name', px(q('.cn'))); see('card price', px(q('.cf b')));
