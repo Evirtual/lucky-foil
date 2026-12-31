@@ -248,6 +248,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 #msg.win{color:var(--win)}#msg.lose{color:var(--lose)}#msg.gold{color:var(--gold2)}
 #msg span{display:inline-block;max-width:100%;white-space:nowrap;padding:var(--mp,5px) 16px;border-radius:19px;
   background:color-mix(in srgb,var(--deep) 88%,transparent);border:1px solid #f5c45144;box-shadow:0 3px 12px #0007}
+#msg span.snug{padding-left:12px;padding-right:12px}
 #msg span.two{white-space:normal;text-wrap:balance;line-height:1.15;--mp:1px}
 #msg span:empty{visibility:hidden}
 #msg.win span{border-color:color-mix(in srgb,var(--win) 65%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--win) 35%,transparent)}

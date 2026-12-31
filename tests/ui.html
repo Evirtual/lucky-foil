@@ -1232,7 +1232,7 @@ function checkHome(label) {
     for (const [w, h] of [[280, 600], [280, 653], [320, 640], [360, 740], [412, 915]]) for (const k of [1, 1.3]) {
       await open(w, h, fresh({ credit: 100 })); if (k !== 1) { scaleText(k); await sleep(60); }
       const look = n => { const s = q('#msg span'), g = W.document.createRange(); g.selectNodeContents(s); const a = g.getBoundingClientRect(), b = rect(s); ok(a.left - b.left > 9 && Math.abs((a.left - b.left) - (b.right - a.right)) < 1.5, `${n} at ${w}, text ${k}: ${(a.left - b.left).toFixed(1)} left, ${(b.right - a.right).toFixed(1)} right`); ok(inside(b, rect($('msg'))) && a.height < b.height, `${n} at ${w}, text ${k}: the frame is cut off`); };
-      await pick('duel'); look('not enough credit'); await pick('trio'); await buyWith(-1); await click('reveal'); look('out of credit');
+      await pick('duel'); look('not enough credit'); if (w >= 360) ok(!q('#msg span').classList.contains('two'), `one line at ${w}`); await pick('trio'); await buyWith(-1); await click('reveal'); look('out of credit');
     }
   });
 

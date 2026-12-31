@@ -932,9 +932,9 @@ function fitMsg() {
   // the words and the room on both sides of them (scrollWidth leaves out the right side, so long words ran up to the frame)
   const need = () => { const g = document.createRange(), c = getComputedStyle(s); g.selectNodeContents(s); return g.getBoundingClientRect().width + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + 2; };
   const room = () => m.clientWidth - parseFloat(getComputedStyle(m).paddingLeft) * 2, was = s.fitKey, least = 10 * Math.min(1, fit.tz || 1);
-  shrink(s, Object.assign(room, { box: m, need: () => (s.classList.remove('two'), need()) }), least);
-  // the longest words on the narrowest phones: two lines of the smallest type
-  if (s.fitKey !== was) s.classList.toggle('two', getComputedStyle(s).whiteSpace === 'nowrap' && need() > room() + .5);
+  shrink(s, Object.assign(room, { box: m, need: () => (s.classList.remove('snug', 'two'), need()) }), least);
+  // the longest words on the narrowest phones: a little less room beside them, and if that is not enough two lines
+  if (s.fitKey !== was) for (const c of ['snug', 'two']) if (getComputedStyle(s).whiteSpace === 'nowrap' && need() > room() + .5) s.classList.add(c);
 }
 function message() {
   const tk = shown(), t = T();
