@@ -248,6 +248,7 @@ body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu
 #msg.win{color:var(--win)}#msg.lose{color:var(--lose)}#msg.gold{color:var(--gold2)}
 #msg span{display:inline-block;max-width:100%;white-space:nowrap;padding:var(--mp,5px) 16px;border-radius:19px;
   background:color-mix(in srgb,var(--deep) 88%,transparent);border:1px solid #f5c45144;box-shadow:0 3px 12px #0007}
+#msg span.two{white-space:normal;text-wrap:balance;line-height:1.15;--mp:1px}
 #msg span:empty{visibility:hidden}
 #msg.win span{border-color:color-mix(in srgb,var(--win) 65%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--win) 35%,transparent)}
 #msg.lose span{border-color:color-mix(in srgb,var(--lose) 55%,transparent)}
@@ -359,6 +360,7 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .toolpic{display:block;width:44px;height:44px;margin:0 auto}
 .mcard.tab{padding:2px 6px;margin-top:10px}
 .sheet kbd{display:inline-block;min-width:22px;padding:1px 6px;border-radius:5px;border:1px solid #f5c45166;background:var(--deep);font:600 12px Rubik;text-align:center}
+.keys p{display:flex;flex-wrap:wrap;gap:6px 16px}.keys span{white-space:nowrap}   /* a key and what it does stay together */
 .themes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .themes.two{grid-template-columns:repeat(2,1fr)}.themes.five{grid-template-columns:repeat(3,1fr);gap:6px}
 .theme{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:12px;border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);font:600 14px/1.15 Rubik;color:var(--ink);text-align:center}
@@ -434,7 +436,7 @@ a.side:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 #celTitle{margin:0;padding:0 6px;font:400 clamp(40px,11vw,88px)/1.1 Bungee,sans-serif;white-space:nowrap;
   background:var(--grad,linear-gradient(#fffbe0,#ffd24a 45%,#ff8a1a 80%,#c2410c));-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:var(--tsh,drop-shadow(0 4px 0 #5a0d00) drop-shadow(0 0 24px #ff8a1aaa))}
-#celLine{margin:10px 0 0;padding:0 6px;text-wrap:balance;font:800 clamp(14px,3.6vw,20px) Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe9b0}
+#celLine{white-space:pre-line;margin:10px 0 0;padding:0 6px;text-wrap:balance;font:800 clamp(14px,3.6vw,20px) Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe9b0}
 #celLine:empty{display:none}
 #celAmt{margin:14px 0 0;font:900 clamp(40px,11vw,84px)/1.1 Rubik,sans-serif;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 0 18px var(--rc),0 4px 0 #0008}
 #celAmt:empty{display:none}

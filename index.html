@@ -66,7 +66,7 @@
   <footer id="panel">
     <div><small>Credit</small><b id="vCredit">5,000.00</b></div>
     <div><small>Ticket</small><b id="vPrice">1.00</b></div>
-    <div><small id="lLast">Last win</small><b id="vLast">&mdash;</b></div>
+    <div><small>Last win</small><b id="vLast">&mdash;</b></div>
   </footer>
 </div>
 
@@ -97,9 +97,13 @@
       <h3>Ticket by ticket</h3>
       <ul class="mcard rows res" id="resList"></ul>
       <button class="side" id="statsReset">Clear my results</button>
+      <div id="statsConfirm" hidden>
+        <p>Clear your results for all six tickets? Your credit stays as it is.</p>
+        <div class="grid2"><button class="side" id="statsNo">Cancel</button><button class="side go" id="statsYes">Clear</button></div>
+      </div>
       <div class="keys">
       <h3>Keys</h3>
-      <p><kbd>Space</kbd> or <kbd>Enter</kbd> buy &middot; <kbd>R</kbd> reveal all &middot; <span class="nw"><kbd>1</kbd>&ndash;<kbd>6</kbd> pick a ticket</span> &middot; <kbd>M</kbd> sound</p>
+      <p><span><kbd>Space</kbd> or <kbd>Enter</kbd> buy</span><span><kbd>R</kbd> reveal all</span><span><kbd>1</kbd>&ndash;<kbd>6</kbd> pick a ticket</span><span><kbd>Esc</kbd> all tickets</span><span><kbd>M</kbd> sound</span><span><kbd>?</kbd> rules</span></p>
       </div>
     </section>
     <section class="mpanel" id="tab-tickets" role="tabpanel" aria-labelledby="mt-tickets" hidden>

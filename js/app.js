@@ -34,7 +34,7 @@ function load() {
     if (FOILS.includes(s.foil)) S.foil = s.foil;
     if (BRUSHES.includes(s.brush)) S.brush = s.brush;
     S.mute = !!s.mute;
-    S.last = okCents(s.last) ? s.last : null;
+    S.last = okCents(s.last) && s.last ? s.last : null;    // (older saves: a ticket without a prize was kept here as a win of 0.00)
     if (s.stats && typeof s.stats === 'object') for (const id of E.ORDER) {
       const x = s.stats[id];
       if (x && ['n', 'spent', 'won', 'best'].every(k => okCents(x[k]))) S.stats[id] = { n: x.n, spent: x.spent, won: x.won, best: x.best };
@@ -68,15 +68,16 @@ const shown = () => (S.tk && S.tk.theme === S.theme ? S.tk : null);    // the ti
 
 // ---------- sound ----------
 const SND = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
-let AC = null, noise = null, noiseGain = null, noiseBuf = null;
+let AC = null, out = null, noise = null, noiseGain = null, noiseBuf = null;
 const BUF = {};
 // quiet as soon as the game is out of sight: another tab, another app, the screen off
-document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else { AC.resume(); nap(); } });
 
 function audioInit() {
   if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); nap(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
+    out = AC.createGain(); out.gain.value = S.mute ? 0 : 1; out.connect(AC.destination);     // everything goes through here, so Sound off is silent at once
     for (const [k, f] of Object.entries(SND))
       fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
   } catch { AC = null; }
@@ -87,12 +88,13 @@ function play(k, vol = 1) {
   if (S.mute || !AC || !BUF[k]) return;
   if (AC.state === 'suspended') AC.resume().catch(() => {});
   nap();
-  try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(AC.destination); s.start(); } catch {}
+  try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(out); s.start(); } catch {}
 }
 // the scratch: filtered noise, louder the faster you rub
 function scratchSound(speed) {
   if (TEST && !S.mute) window.__scratched = (window.__scratched || 0) + 1;   // tests read that the scratch was heard
   if (S.mute || !AC) return;
+  if (AC.state === 'suspended' && !document.hidden) AC.resume().catch(() => {});       // a finger that lay still for a while, then rubs on
   nap();
   try {
     if (!noise) {
@@ -100,7 +102,7 @@ function scratchSound(speed) {
       noise = AC.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true;
       const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.7;
       noiseGain = AC.createGain(); noiseGain.gain.value = 0;
-      noise.connect(f).connect(noiseGain).connect(AC.destination); noise.start();
+      noise.connect(f).connect(noiseGain).connect(out); noise.start();
     }
     noiseGain.gain.setTargetAtTime(Math.min(0.22, speed * 0.012), AC.currentTime, 0.02);
   } catch {}
@@ -227,6 +229,10 @@ function fitSpots() {
     }
     if (px < Infinity) els.forEach(v => { if (parseFloat(getComputedStyle(v).fontSize) > px) v.style.fontSize = `calc(${px}px*var(--tz))`; });   // (px is as seen: without --tz the phone would scale it once more)
   }
+  // beside a card every amount takes the room of the longest, so the cards stand straight under each other
+  const side = [...$('play').querySelectorAll('.hand .v')]; side.forEach(v => { v.style.minWidth = ''; });
+  const most = Math.max(0, ...side.map(v => v.offsetWidth));
+  side.forEach(v => { v.style.minWidth = most + 'px'; });
 }
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 
@@ -582,20 +588,22 @@ function rub(a, b) {
 }
 function wireFoil() {
   const my = cv;
+  let hand = null;                                      // the finger that scratches: a second one on the glass is left out, or a line runs between the two
   my.addEventListener('pointerdown', e => {
-    if (!inPlay() || busy) { if (!inPlay()) setMsg(S.credit >= T().price ? `Press Buy to get a ${T().name} ticket for ${fmt(T().price)}` : notEnough(), ''); return; }
+    if (e.button > 0 || (down && hand !== e.pointerId)) return;
+    if (!inPlay() || busy) { if (!inPlay() && !busy) setMsg(S.credit >= T().price ? `Press Buy to get a ${T().name} ticket for ${fmt(T().price)}` : notEnough(), ''); return; }
     e.preventDefault(); still();                        // a finger on a ticket still on its way: it is there at once
     try { my.setPointerCapture(e.pointerId); } catch {}
-    down = pt(e); rub(down, down); showTool(down); check();
+    hand = e.pointerId; down = pt(e); rub(down, down); showTool(down); check();
   });
   my.addEventListener('pointermove', e => {
-    if (!down || my !== cv || !inPlay()) return;
+    if (!down || hand !== e.pointerId || my !== cv || !inPlay()) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [], r = cv.getBoundingClientRect();
     for (const ev of evs.length ? evs : [e]) { const p = pt(ev, r); rub(down, p); scratchSound(Math.hypot(p.x - down.x, p.y - down.y) / Math.max(4, p.t - down.t)); down = p; }
     showTool(down);
     check();
   });
-  const up = () => { if (!down || my !== cv) return; down = null; showTool(null); scratchQuiet(); keep(); };
+  const up = e => { if (!down || hand !== e.pointerId || my !== cv) return; down = null; showTool(null); scratchQuiet(); keep(); };
   my.addEventListener('pointerup', up); my.addEventListener('pointercancel', up); my.addEventListener('lostpointercapture', up);
 }
 // a spot counts as uncovered once most of its foil is gone; its last bits then crumble away
@@ -707,7 +715,7 @@ function finish() {
   endLine(); down = null; showTool(null); scratchQuiet();
   tk.paid = true; tk.st = []; unsaved = false;
   const before = S.last;
-  S.credit += win; S.last = win;
+  S.credit += win; if (win) S.last = win;
   const st = S.stats[tk.theme]; st.won += win; st.best = Math.max(st.best, win);
   save();
   $('play').classList.remove('live');
@@ -863,7 +871,7 @@ const onto = (a, b, f, turn) => `translate(${((b.left + b.width / 2 - a.left - a
 // between its place in the shop (card) and its full size a ticket turns over: the shop's print is on one side, the foil on the other
 function between(card, a, b, open, done) {
   const face = card.cloneNode(true), dir = open ? 'normal' : 'reverse';
-  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = a.pad;   // (its own is a share of the shop's width)
+  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = a.pad; face.style.setProperty('--k', card.style.getPropertyValue('--k'));   // (its own is a share of the shop's width)
   $('fx').append(face); card.style.visibility = 'hidden';
   const h = .45, back = [{ transform: onto(b, a, 1, -180), visibility: 'hidden' }, { transform: onto(b, a, 1 - h, -90), visibility: 'visible', offset: h }, { transform: onto(b, a, 0, 0), visibility: 'visible' }];
   const list = [
@@ -914,12 +922,20 @@ function shrink(el, room, min) {
   if (el.fitKey === k0) return;
   el.fitKey = k0;
   el.style.fontSize = '';
-  const was = parseFloat(getComputedStyle(el).fontSize), need = el.scrollWidth;
+  const wide = room.need || (() => el.scrollWidth), was = parseFloat(getComputedStyle(el).fontSize), need = wide();
   if (need <= room() + .5) return;
   let px = Math.min(was - .5, Math.ceil(was * room() / need * 2) / 2 + .5);
-  do el.style.fontSize = Math.max(min, px) + 'px'; while (el.scrollWidth > room() + .5 && (px -= .5) >= min);
+  do el.style.fontSize = Math.max(min, px) + 'px'; while (wide() > room() + .5 && (px -= .5) >= min);
 }
-function fitMsg() { const m = $('msg'), s = m.firstElementChild; shrink(s, Object.assign(() => Math.min(s.clientWidth, m.clientWidth), { box: m }), 10); }
+function fitMsg() {
+  const m = $('msg'), s = m.firstElementChild;
+  // the words and the room on both sides of them (scrollWidth leaves out the right side, so long words ran up to the frame)
+  const need = () => { const g = document.createRange(), c = getComputedStyle(s); g.selectNodeContents(s); return g.getBoundingClientRect().width + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + 2; };
+  const room = () => m.clientWidth - parseFloat(getComputedStyle(m).paddingLeft) * 2, was = s.fitKey, least = 10 * Math.min(1, fit.tz || 1);
+  shrink(s, Object.assign(room, { box: m, need: () => (s.classList.remove('two'), need()) }), least);
+  // the longest words on the narrowest phones: two lines of the smallest type
+  if (s.fitKey !== was) s.classList.toggle('two', getComputedStyle(s).whiteSpace === 'nowrap' && need() > room() + .5);
+}
 function message() {
   const tk = shown(), t = T();
   if (note) return setMsg(note, noteTone);
@@ -950,7 +966,7 @@ function render() {
   $('buyPrice').textContent = fmt(t.price);
   $('buy').disabled = busy || live || S.credit < t.price;
   $('reveal').disabled = busy || !live;
-  const broke = !live && S.credit < 100;
+  const broke = !live && S.credit < 100 && lastWin === undefined;      // (not before the last ticket has told its result)
   $('app').classList.toggle('broke', broke);
   for (const [id, on] of [['playCtl', !broke], ['brokeCtl', broke]]) { $(id).classList.toggle('off', !on); $(id).inert = !on; }
   message();
@@ -975,7 +991,7 @@ const tickets = n => `${n.toLocaleString('en-US')} ${n === 1 ? 'ticket' : 'ticke
 const badge = id => `<em class="tic" data-t="${id}" aria-hidden="true">${ICON[id]}</em>`;
 // amounts too long for their tile get smaller type; only a tab on screen can be measured
 const fitTiles = () => { if ($('menu').open) document.querySelectorAll('.mpanel:not([hidden]) .tile b, .mpanel:not([hidden]) dd').forEach(fitVal); };
-function renderMenu(confirming = false) {
+function renderMenu(confirming = false, clearing = false) {
   const t = T(), live = inPlay(), tk = shown(), s = E.stats(t.id);
   // the ticket picked now, and how far it is
   const open = tk ? tk.open.filter(Boolean).length : 0;
@@ -994,6 +1010,7 @@ function renderMenu(confirming = false) {
     + tile('Net result', (net > 0 ? '+' : net < 0 ? '\u2212' : '') + fmt(Math.abs(net)), net > 0 ? 'pos' : '') + tile('Return', sp ? pctRes(won / sp) : '\u2014') + tile('Best prize', best ? fmt(best) : '\u2014');
   $('resNote').textContent = (live ? 'The ticket in play counts as spent; its prize is added when it is uncovered. ' : '') + 'These are your own results on this device, not the odds: they swing a lot over a few tickets.';
   $('statsReset').disabled = !n && !won;
+  $('statsReset').hidden = clearing; $('statsConfirm').hidden = !clearing;
   // tickets and odds
   document.querySelectorAll('.tko').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tk === S.theme)); b.disabled = live && b.dataset.tk !== S.tk.theme; });
   $('tkNote').textContent = live ? `Finish the ${E.T[S.tk.theme].name} ticket in play first to switch tickets.` : `${t.name}: ${t.short.toLowerCase()}. ${t.rule}`;
@@ -1083,7 +1100,7 @@ document.querySelectorAll('.brushopt').forEach(b => b.addEventListener('click', 
 // iPhone Safari ignores user-scalable=no: its own pinch gestures are stopped here; and no copy menu on a long press or right click
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
 document.addEventListener('contextmenu', e => e.preventDefault());
-const toggleMute = () => { S.mute = !S.mute; if (S.mute) scratchQuiet(); save(); renderMute(); };
+const toggleMute = () => { S.mute = !S.mute; if (out) out.gain.value = S.mute ? 0 : 1; if (S.mute) scratchQuiet(); save(); renderMute(); };
 $('muteBtn').onclick = $('sndSwitch').onclick = toggleMute;
 // while the Menu is open the status bar takes the colour of the page's top under the dark layer, and gets its own back after
 const MENU_TOP = (() => { const c = (document.querySelector('meta[name=theme-color]')?.content || '#33265a').slice(1); return '#' + [0, 2, 4].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join(''); })();
@@ -1100,14 +1117,19 @@ $('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu')
 $('credReset').onclick = () => { if (!inPlay()) { renderMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderMenu();
 $('credYes').onclick = () => { if (doReset()) $('menu').close(); else renderMenu(); };
-$('statsReset').onclick = () => { for (const id of E.ORDER) S.stats[id] = blank(); save(); renderMenu(); };
+// both cannot be undone, so both ask first
+$('statsReset').onclick = () => { renderMenu(false, true); $('statsYes').focus(); $('statsConfirm').scrollIntoView({ block: 'nearest' }); };
+$('statsNo').onclick = () => renderMenu();
+$('statsYes').onclick = () => { for (const id of E.ORDER) S.stats[id] = blank(); save(); renderMenu(); };
 document.addEventListener('pointerup', e => { const b = e.target.closest && e.target.closest('button'); if (b && e.pointerType !== '') setTimeout(() => b.blur(), 0); });
 addEventListener('keydown', e => {
   if ($('menu').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat || !cel.hidden) return;                  // a key held down counts once; a win on screen takes its own keys, the game under it none
   const k = e.key.toLowerCase(), onButton = e.target.closest && e.target.closest('button');
   if (k === 'escape' || k === 'backspace') { e.preventDefault(); return goHome(); }
-  if (k === ' ' || k === 'enter') { if (onButton || isHome()) return; e.preventDefault(); if (!buy() && !inPlay()) message(); return; }
+  if (k === ' ' || k === 'enter') { if (onButton || isHome()) return; e.preventDefault(); if (!buy() && !inPlay() && !busy) message(); return; }
   if (k === 'r') { e.preventDefault(); return revealAll(); }
+  if (k === '?') { e.preventDefault(); return openMenu('rules'); }
   if (k === 'm') { e.preventDefault(); return toggleMute(); }
   if (/^[1-6]$/.test(k)) { e.preventDefault(); if (!openTicket(E.ORDER[+k - 1])) setMsg('Scratch or reveal this ticket first', ''); }
 });
@@ -1140,19 +1162,27 @@ function celRays(col) {
 }
 function celebrate(o) {
   const q = s => cel.querySelector(s), amt = q('#celAmt');
+  if ($('menu').open) $('menu').close();                // opened while the last spots uncover: it would lie over the win
   cel.style.setProperty('--rc', o.rc); celRays(o.rc);
   if (o.grad) cel.style.setProperty('--grad', o.grad); else cel.style.removeProperty('--grad');
   if (o.shadow) cel.style.setProperty('--tsh', o.shadow); else cel.style.removeProperty('--tsh');
-  q('#celTitle').textContent = o.title; q('#celLine').textContent = o.line || '';
+  q('#celTitle').textContent = o.title;
   q('#celSub').replaceChildren(...(o.sub || []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
   const final = '+' + fmt(o.amount);
   cel.hidden = false; statusBar(CEL_TOP); clearTimeout(coverT); coverT = setTimeout(() => { if (!cel.hidden) document.documentElement.classList.add('covered'); }, CEL_FAST() ? 0 : 350); cel.classList.remove('in', 'pulse', 'out'); void cel.offsetWidth; if (!CEL_FAST()) cel.classList.add('in');   // tests see it settled
   // the title and the amount keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
-  for (const x of [q('#celTitle'), amt]) { if (x === amt) x.textContent = final; shrink(x, () => x.clientWidth, 16); }
-  celNoLone(q('#celLine')); q('#celSub').querySelectorAll('span').forEach(celNoLone);
+  const fitWords = () => {
+    const now = amt.textContent; amt.textContent = final;
+    for (const x of [q('#celTitle'), amt]) shrink(x, () => x.clientWidth, 16);
+    amt.textContent = now;
+    // on a narrow screen the ticket's name gets a line of its own, without the dot that would be left hanging at its end
+    const ln = q('#celLine'); ln.style.fontSize = ''; ln.textContent = o.line || ''; if (celRows(ln).length > 1) ln.textContent = o.line.replace(' \u00b7 ', '\n');
+    celNoLone(ln); q('#celSub').querySelectorAll('span').forEach(celNoLone);
+  };
+  fitWords();
   const calm = CEL_FAST() || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cv = q('canvas:not(.rays)'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
-  const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
+  let W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
   const N = !o.coins || CEL_FAST() ? 0 : calm ? 12 : o.coins;
   const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: calm ? Math.random() * H : -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: 8 + (Math.random() * 5 | 0) * 2, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
   let alive = true;
@@ -1171,6 +1201,13 @@ function celebrate(o) {
     if (!calm) requestAnimationFrame(draw);
   };
   if (N) draw(); else ctx.clearRect(0, 0, W, H);
+  // the phone is turned: the coins and the words take the new shape
+  const turned = () => {
+    const w = innerWidth * dpr, h = innerHeight * dpr; if (w === W && h === H) return;
+    for (const c of coins) { c.x *= w / W; c.y *= h / H; }
+    W = cv.width = w; H = cv.height = h; fitWords(); if (calm && N) draw();
+  };
+  addEventListener('resize', turned);
   let counting = o.amount > 0 && !calm, pos = 0, rate = 1 / (o.ms || 1800), last = 0, lastChip = 0, shownAt = 0;
   const landed = () => { counting = false; amt.textContent = final; shownAt = performance.now(); cel.classList.remove('pulse'); void cel.offsetWidth; cel.classList.add('pulse'); };
   const step = now => {
@@ -1184,7 +1221,7 @@ function celebrate(o) {
   else landed();
   if (o.sound && !CEL_FAST()) setTimeout(o.sound, 120);
   return new Promise(done => {
-    const shut = celShut = () => { counting = false; celShut = null; cel.hidden = true; if (calm) alive = false; else { cel.classList.add('out'); setTimeout(() => { alive = false; cel.classList.remove('out'); }, 220); } statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); done(); };
+    const shut = celShut = () => { counting = false; celShut = null; cel.hidden = true; if (calm) alive = false; else { cel.classList.add('out'); setTimeout(() => { alive = false; cel.classList.remove('out'); }, 220); } statusBar(THEME_COLOR); clearTimeout(coverT); document.documentElement.classList.remove('covered'); cel.onclick = null; removeEventListener('keydown', key, true); removeEventListener('resize', turned); done(); };
     const tap = () => {
       if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
       if (!CEL_FAST() && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it

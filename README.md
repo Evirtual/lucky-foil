@@ -37,7 +37,8 @@ kept with the ticket, by the row of spots they are in, so they fit any screen sh
   in play; the Android test app to download, on the web only). The game's version is at the end of every tab.
 - The back button or gesture goes one step back, like the header's arrow: out of a big win or the Menu, then from a
   ticket to the shop, then out of the game. A ticket in play stays.
-- Keys: Space or Enter buy, R reveal all, 1 to 6 pick a ticket, M sound.
+- Keys: Space or Enter buy, R reveal all, 1 to 6 pick a ticket, Esc all tickets, M sound, ? rules.
+- Clearing your results asks first, like the credit reset. "Last win" is the last prize you won: a ticket without one leaves it as it was.
 - The prize is saved the moment the last spot is open. Only then the winners light up one after another and coins fly to
   your credit on screen, or the big win screen opens. At rest at most one picture moves, now and then.
 - Motion (tickets moving, foil shreds, coins on a win, pulsing winners, the message pill) is off with reduced motion;

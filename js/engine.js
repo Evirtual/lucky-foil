@@ -56,7 +56,7 @@ const Engine = (() => {
     },
     duel: {
       name: 'High Card Duel', price: 10, short: 'Beat the dealer',
-      rule: 'Each of your cards that beats the dealer\u2019s card wins the prize under it (a tie does not). A crown in the bonus box wins its prize.',
+      rule: 'Each of your cards that beats the dealer\u2019s card wins the prize beside it (a tie does not). A crown in the bonus box wins its prize.',
       shown: [10, 15, 20, 25, 50, 100, 200, 1000, 25000],
       tiers: [[10, 160000], [20, 70000, [[20], [10, 10]]], [50, 30000, [[50], [25, 25], [10, 10, 10, 20]]],
         [100, 12000, [[100], [50, 50], [25, 25, 50]]], [200, 4000, [[200], [100, 100]]], [1000, 500, [[1000], [200, 200, 200, 200, 200]]], [25000, 10]],

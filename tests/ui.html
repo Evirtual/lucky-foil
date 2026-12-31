@@ -470,7 +470,7 @@ function checkHome(label) {
   await t('Reveal all on a losing ticket: nothing paid, said plainly', async () => {
     await click('reveal');
     ok(S().tk.paid && S().tk.open.every(Boolean), 'all uncovered');
-    eq(credit(), 499900, 'no prize'); eq(txt('vLast'), '0.00', 'last win 0.00');
+    eq(credit(), 499900, 'no prize'); eq(txt('vLast'), '\u2014', 'a ticket without a prize is no win');
     eq(txt('msg'), 'No prize on this ticket', 'message');
     eq(qa('.z.hit').length, 0, 'nothing lit');
     ok(!$('buy').disabled && $('reveal').disabled, 'ready for the next ticket');
@@ -563,6 +563,33 @@ function checkHome(label) {
     }
   });
 
+  await t('small things: a second finger or the right button scratches nothing', async () => {
+    await open(412, 915, fresh()); await pick('trio'); await buyWith(-1);
+    const Z = W.__lf.zones(), cv = $('foil'), at = i => [Z[i].x + Z[i].w / 2, Z[i].y + Z[i].h / 2], ev = (type, i, id, o) => { const [x, y] = at(i); cv.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, pointerId: id, bubbles: true, ...o })); };
+    ev('pointerdown', 0, 1); ev('pointerdown', 8, 2); ev('pointermove', 8, 2); ev('pointermove', 0, 1); await idle();
+    eq(W.__lf.foilAt(0), 0, 'the first finger scratches'); ok(W.__lf.foilAt(8) > 200, 'the second does not'); ok(W.__lf.foilAt(4) > 200, 'no line between the two');
+    ev('pointerup', 8, 2); ev('pointermove', 1, 1); await idle(); eq(W.__lf.foilAt(1), 0, 'the first goes on when the second leaves'); ev('pointerup', 1, 1);
+    ev('pointerdown', 6, 1, { button: 2 }); ev('pointermove', 7, 1); await idle(); ok(W.__lf.foilAt(6) > 200 && W.__lf.foilAt(7) > 200, 'the right button does not');
+  });
+
+  await t('small things: the last ticket tells its result before the reset is offered', async () => {
+    await open(412, 915, fresh({ credit: 100 })); await pick('trio'); W.__lf.fast = false; await buyWith(-1); await sleep(700); $('reveal').click(); while (!S().tk.paid) await sleep(10);
+    ok(visible('playCtl'), 'not while the last foil falls'); await sleep(1300); ok(visible('brokeCtl'), 'then it is'); ok(/No prize/.test(txt('msg')), txt('msg')); W.__lf.fast = true;
+  });
+
+  await t('small things: keys do nothing to the game under a win screen, and the question mark opens the rules', async () => {
+    await open(412, 915, fresh()); await pick('trio'); await key('?'); ok($('menu').open && !$('tab-rules').hidden, 'the rules'); 
+    W.__lf.celebrate({ title: 'Big win!', line: 'Cherry Trio \u00b7 20\u00d7 the ticket', amount: 2000, sub: [], rc: '#5ad1ff' }); await sleep(30); ok(!$('menu').open, 'the Menu does not lie over a win');
+    for (const k of ['2', 'r', 'Backspace']) await key(k); eq(S().theme + credit() + home(), 'trio500000false', 'nothing was bought or left under it'); $('cel').click(); await sleep(30);
+    await open(320, 640, fresh()); W.__lf.celebrate({ title: 'Epic win!', line: 'Golden Vault \u00b7 2500\u00d7 the ticket', amount: 5000000, sub: [], rc: '#ff5ad1' }); await sleep(30); eq(txt('celLine'), 'Golden Vault\n2500\u00d7 the ticket', 'two lines, no dot left hanging'); $('cel').click();
+  });
+
+  await t('small things: a ticket in flight keeps its name the size it has in the shop, and the cards of a duel stand under each other', async () => {
+    await open(412, 915, fresh(), 'home'); const size = () => parseFloat(W.getComputedStyle(q('.card[data-t=duel] .cn')).fontSize), was = size(); W.__lf.fast = false; q('.card[data-t=duel]').click(); await sleep(40);
+    eq(parseFloat(W.getComputedStyle(q('#fx .cn')).fontSize).toFixed(1), was.toFixed(1), 'the name'); await sleep(900); W.__lf.fast = true;
+    await click('reveal'); $('cel').click(); for (let n = 1; n < 12; n++) { W.__lf.seed(n); await buyWith(-1); const x = qa('.hand .cd').map(c => rect(c).left); for (const i of [0, 1, 2]) ok(Math.abs(x[i] - x[i + 3]) < .6, `ticket ${n}, column ${i}: ${x[i]} and ${x[i + 3]}`); await click('reveal'); }
+  });
+
   await t('not enough credit: Buy is off and says why; a cheaper ticket still works; at 0 the reset shows', async () => {
     await open(412, 915, fresh({ credit: 250 }));
     await pick('duel');
@@ -592,12 +619,12 @@ function checkHome(label) {
       const bg = W.getComputedStyle($('ticket')).backgroundImage;
       ok(bg !== 'none', 'has its own colours');
       for (let tier = -1; tier < tt.tiers.length; tier++) {
-        const before = credit();
+        const before = credit(), lastWin = txt('vLast');
         await buyWith(tier, tier >= 0 ? tt.tiers[tier].ways.length - 1 : 0);
         await click('reveal');
         const prize = tier < 0 ? 0 : tt.tiers[tier].prize;
         eq(credit() - before, prize - tt.price, `row ${tier}: credit change`);
-        eq(txt('vLast'), money(prize), `row ${tier}: last win`);
+        eq(txt('vLast'), prize ? money(prize) : lastWin, `row ${tier}: last win`);
         ok(tier < 0 ? qa('.z.hit').length === 0 : qa('.z.hit').length > 0, `row ${tier}: lit spots`);
       }
       eq(S().stats[id].n, tt.tiers.length + 1, 'tickets counted');
@@ -909,7 +936,8 @@ function checkHome(label) {
     $('sndSwitch').click(); eq(S().mute, false, 'the switch turns the sound on'); eq($('sndSwitch').getAttribute('aria-checked'), 'true', 'and shows it'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'as the header does');
     $('sndSwitch').click(); eq(S().mute, true, 'and off');
     q('#tab-play .brushopt[data-brush=wide]').click(); eq(S().brush, 'wide', 'wide'); eq(qa('.brushopt[aria-pressed=true]').map(b => b.dataset.brush).join(), 'wide,wide', 'both places show it');
-    $('statsReset').click(); ok($('statsReset').disabled, 'nothing left to clear'); eq(tiles('resTiles'), 'Tickets bought 0, Spent 0.00, Won 0.00, Net result 0.00, Return \u2014, Best prize \u2014', 'cleared');
+    const kept = tiles('resTiles'); $('statsReset').click(); ok(!$('statsConfirm').hidden && $('statsReset').hidden, 'asks first'); $('statsNo').click(); eq(tiles('resTiles'), kept, 'Cancel keeps them'); ok($('statsConfirm').hidden, 'and puts the button back');
+    $('statsReset').click(); $('statsYes').click(); ok($('statsReset').disabled && !$('statsReset').hidden, 'nothing left to clear'); eq(tiles('resTiles'), 'Tickets bought 0, Spent 0.00, Won 0.00, Net result 0.00, Return \u2014, Best prize \u2014', 'cleared');
     $('menuClose').click(); await click('reveal');
     $('menuBtn').click(); await sleep(30);
     eq(q('#nowPlaying .pill').textContent, 'Finished', 'finished'); ok(/Prize 0\.00$/.test(tiles('nowPlaying')), tiles('nowPlaying'));
@@ -1200,6 +1228,14 @@ function checkHome(label) {
     } };
     for (const s of W.document.styleSheets) { let r; try { r = s.cssRules; } catch { continue; } go(r); }
   };
+  await t('small things: the longest messages keep the same room on both sides', async () => {
+    for (const [w, h] of [[280, 600], [280, 653], [320, 640], [360, 740], [412, 915]]) for (const k of [1, 1.3]) {
+      await open(w, h, fresh({ credit: 100 })); if (k !== 1) { scaleText(k); await sleep(60); }
+      const look = n => { const s = q('#msg span'), g = W.document.createRange(); g.selectNodeContents(s); const a = g.getBoundingClientRect(), b = rect(s); ok(a.left - b.left > 9 && Math.abs((a.left - b.left) - (b.right - a.right)) < 1.5, `${n} at ${w}, text ${k}: ${(a.left - b.left).toFixed(1)} left, ${(b.right - a.right).toFixed(1)} right`); ok(inside(b, rect($('msg'))) && a.height < b.height, `${n} at ${w}, text ${k}: the frame is cut off`); };
+      await pick('duel'); look('not enough credit'); await pick('trio'); await buyWith(-1); await click('reveal'); look('out of credit');
+    }
+  });
+
   // how far the middle of the capitals and digits is below the middle of the box (above it: less than 0)
   const pen = document.createElement('canvas').getContext('2d');
   const offMiddle = (el, box = el) => {
