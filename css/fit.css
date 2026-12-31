@@ -61,7 +61,7 @@
      back a quarter of it, so a 640-wide phone with a 48px button bar keeps its tickets 120 wide. No bar: as before */
   #app.home{grid-template-columns:minmax(0,1fr) clamp(140px,calc(24vw - var(--safe-side) / 4),280px);grid-template-rows:auto 1fr auto auto auto 1fr;
     grid-template-areas:"top top" "stage ." "stage msg" "stage ctl" "stage panel" "stage ."}
-  #grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none;gap:10px}.ledge:nth-of-type(3){display:none}
+  #grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none;gap:10px}
   #app.home #panel{grid-template-columns:1fr}
   #app.home #panel div+div{border-left:0;border-top:1px solid #f5c45133}
   #app.home #brokeCtl{grid-template-columns:1fr}

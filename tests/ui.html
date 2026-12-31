@@ -828,27 +828,44 @@ function checkHome(label) {
   await t('the shop at rest is cheap to draw: only slides, one round clip around the light, none on a grey ticket, all still behind the Menu and on a ticket', async () => {
     await open(1280, 800, fresh({ credit: 450 }), 'home'); W.__lf.fast = false; await sleep(50);
     const all = moving(), light = a => a.effect.pseudoElement === '::after';
-    eq(all.filter(a => !light(a)).length, 0, 'the tickets stand still on their rack'); eq(all.filter(light).length, 3, 'light only on the three you can afford');
+    eq(all.filter(a => !light(a)).length, 6, 'six tickets float'); eq(all.filter(light).length, 3, 'light only on the three you can afford');
     for (const a of all) for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) ok(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate'].includes(p), a.animationName + ' animates ' + p);
     for (const c of qa('.card')) {
       eq(W.getComputedStyle(c).overflow, 'visible', c.dataset.t + ': a second round clip around the light');
       for (const e of c.children) { const r = rect(e), o = rect(c); ok(r.left >= o.left && r.right <= o.right + .5 && r.top >= o.top && r.bottom <= o.bottom + .5, c.dataset.t + ': ' + e.className + ' reaches past the ticket'); }
     }
     $('menuBtn').click(); await sleep(50); eq(moving().length, 0, 'still behind the Menu');
-    $('menuClose').click(); await sleep(50); eq(moving().length, 3, 'and moving again after it');
+    $('menuClose').click(); await sleep(50); eq(moving().length, 9, 'and moving again after it');
     W.__lf.show('trio'); await sleep(900); eq(moving().filter(a => a.effect.target.closest('#home')).length, 0, 'the shop stops while a ticket is open');
     W.__lf.fast = true;
   });
 
-  await t('the shop rests between glints: no light moves for most of the time; a ledge under every row, the tickets in front of nothing else', async () => {
+  await t('the shop rests between glints: the float is drawn at most 32 times a second, never further than 0.15px at once, and no light moves for most of the time', async () => {
     await open(412, 915, fresh(), 'home'); W.__lf.fast = false; await sleep(50);
-    const as = moving(), li = as.filter(a => a.animationName === 'sheenC'); eq(as.length + ',' + li.length, '6,6', 'moving');
-    { const rows = [...new Set(qa('.card').map(c => Math.round(rect(c).bottom)))], led = qa('.ledge').map(rect).filter(r => r.height); eq(led.length, rows.length, 'one ledge a row'); led.forEach((r, i) => ok(r.top < rows[i] && r.bottom > rows[i] && rows[i] - r.top <= 4, 'the tickets of row ' + (i + 1) + ' stand on it')); }
+    const as = moving(), fl = as.filter(a => a.animationName === 'cfloat'), li = as.filter(a => a.animationName === 'sheenC'); eq(fl.length + ',' + li.length, '6,6', 'moving');
     as.forEach(a => a.pause());
-    const x = c => W.getComputedStyle(c.querySelector('.cf'), '::after').transform;
+    const y = c => parseFloat(W.getComputedStyle(c).translate.split(' ')[1]) || 0, x = c => W.getComputedStyle(c.querySelector('.cf'), '::after').transform;
     const at = (list, ms, f) => { list.forEach(a => { a.currentTime = ms; }); return qa('.card').map(f); };
+    let was = at(fl, 7202, y), n = 0, far = 0, lo = 0, hi = -9;
+    for (let ms = 7207; ms <= 10802; ms += 5) { const now = at(fl, ms, y); if (now.some((v, i) => v !== was[i])) n++; now.forEach((v, i) => { far = Math.max(far, Math.abs(v - was[i])); lo = Math.min(lo, v); hi = Math.max(hi, v); }); was = now; }
+    ok(n >= 90 && n <= 3.6 * 32, 'the float is drawn ' + (n / 3.6).toFixed(0) + ' times a second'); ok(far <= .15, 'one step is ' + far.toFixed(3) + 'px'); eq(lo + ',' + hi, '-4,0', 'floats 4px as before');
     let still = 0, m = 0, w0 = at(li, 14400, x).join(); for (let ms = 14420; ms <= 21600; ms += 20) { const now = at(li, ms, x).join(); m++; if (now === w0) still++; w0 = now; }
     ok(still / m >= .6 && still / m < .9, 'the light rests ' + (still / m * 100).toFixed(0) + '% of the time');
+    W.__lf.fast = true;
+  });
+  await t('no shelf in the shop: nothing but the six tickets, rows apart, still with less motion; a ticket leaves and lands without a jump', async () => {
+    for (const [w, h] of [[412, 915], [320, 568], [915, 412], [768, 1024], [1366, 768]]) {
+      await open(w, h, fresh(), 'home'); eq([...$('grid').children].filter(e => !e.matches('.card')).length, 0, w + ': only tickets');
+      const r = qa('.card').map(rect), g = rect($('grid')); r.forEach(a => ok(a.left >= g.left - 1 && a.right <= g.right + 1 && a.bottom <= g.bottom + 1, w + ': a ticket in the grid'));
+    }
+    await open(412, 915, fresh(), 'home'); W.__lf.fast = false; await sleep(700);
+    const c = q('.card[data-t=lantern]'), flying = () => q('#fx .card'), hold = () => { const l = W.document.getAnimations().filter(a => a.effect.target.closest('#fx,#grid')); l.forEach(a => a.pause()); return l; };
+    const apart = (say, end) => { const f = flying(); ok(f, say + ': in flight'); hold(); f.getAnimations().filter(a => a.animationName !== 'cfloat').forEach(a => { a.currentTime = end; });
+      const a = rect(f), b = rect(c); for (const k of ['left', 'top', 'width', 'height']) ok(Math.abs(a[k] - b[k]) <= .35, say + ': ' + k + ' ' + a[k].toFixed(2) + ', in the shop ' + b[k].toFixed(2)); };
+    c.click(); await sleep(120); apart('leaving', 0);
+    await open(412, 915, fresh(), 'home'); W.__lf.fast = false; const c2 = q('.card[data-t=lantern]'); W.__lf.show('lantern'); await sleep(900);
+    $('back').click(); await sleep(150); { const f = flying(); ok(f, 'landing: in flight'); hold(); f.getAnimations().filter(a => a.animationName !== 'cfloat').forEach(a => { a.currentTime = a.effect.getComputedTiming().endTime - .01; });
+      const a = rect(f), b = rect(c2); for (const k of ['left', 'top', 'width', 'height']) ok(Math.abs(a[k] - b[k]) <= .35, 'landing: ' + k + ' ' + a[k].toFixed(2) + ', in the shop ' + b[k].toFixed(2)); }
     W.__lf.fast = true;
   });
 

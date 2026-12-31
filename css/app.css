@@ -42,27 +42,26 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .brand{justify-self:center;margin:0;font:400 calc(clamp(14px,calc((100cqw - 224px) / 6.77),24px)*var(--ts))/1 Bungee,sans-serif;letter-spacing:.04em;color:var(--ink);white-space:nowrap}
 .brand>span{display:block;margin-right:-.04em}
 
-/* home: the six tickets in a grid, each in its own design, standing on a rack with light running over its foil.
+/* home: the six tickets in a grid, each in its own design, floating a little with light running over its foil.
    Tap one to open it full size; "All tickets" brings you back. */
 .pic{display:block;width:1em;height:1em;overflow:visible}
 #home{display:none;flex:1;min-height:0}
 #app.home #home{display:block}
 #app.home #stage{display:none}
 #app.home:not(.broke) #controls{display:none}
-#grid{position:relative;display:grid;grid-template:repeat(3,1fr)/repeat(2,1fr);gap:12px;width:100%;max-width:520px;height:100%;margin:0 auto}
+#grid{display:grid;grid-template:repeat(3,1fr)/repeat(2,1fr);gap:12px;width:100%;max-width:520px;height:100%;margin:0 auto}
 /* no overflow:hidden on the card: two round clips, one in the other, around the moving light cost an extra drawing pass a ticket
    on every frame. Nothing in a card reaches past its edge, and the silver bar still clips its own light. */
 .card{--k:1;position:relative;container-type:size;min-height:0;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
   padding:7% 6% 6%;color:#fff;text-align:center;
   background:var(--deco),linear-gradient(165deg,var(--c1),var(--c2));
-  box-shadow:inset 0 0 0 3px var(--c2),inset 0 0 0 4.5px #ffe39acc,0 2px 7px #000a;transition:translate .16s ease-out,filter .2s}
-/* the rack: a thin ledge under each row, its lip in front of the tickets' feet */
-.ledge{position:absolute;grid-column:1/-1;left:-6px;right:-6px;bottom:-8px;height:10px;border-radius:2px;pointer-events:none;
-  background:linear-gradient(#ffe39a 0 1px,#9a6d2c 1px 3px,#5a3b18 3px,#2c1c0b);box-shadow:0 5px 8px #0009}
-.ledge:nth-of-type(1){grid-row:1/2}.ledge:nth-of-type(2){grid-row:2/3}.ledge:nth-of-type(3){grid-row:3/4}
-/* a ticket is lifted a little off its ledge under a finger or the mouse */
-.card:active{translate:0 -6px}
-@media (hover:hover){.card:hover{translate:0 -5px}}
+  box-shadow:inset 0 0 0 3px var(--c2),inset 0 0 0 4.5px #ffe39acc,0 8px 18px #0009;
+  animation:cfloat 1.8s var(--float) infinite alternate;animation-delay:calc(var(--i) * -.6s);transition:transform .15s,filter .2s}
+/* ease-in-out, 1.8 s up and 1.8 s down, in steps of a thirtieth of a second: the most a ticket moves in one step is about an eighth of
+   a pixel, and between steps nothing is drawn. Delays are whole numbers of steps, so all six move in the same frames. */
+@keyframes cfloat{to{translate:0 -4px}}
+:root{--float:linear(0 0% 1.852%,0.001 1.852% 3.704%,0.003 3.704% 5.556%,0.006 5.556% 7.407%,0.011 7.407% 9.259%,0.018 9.259% 11.111%,0.025 11.111% 12.963%,0.035 12.963% 14.815%,0.046 14.815% 16.667%,0.058 16.667% 18.519%,0.072 18.519% 20.37%,0.088 20.37% 22.222%,0.105 22.222% 24.074%,0.124 24.074% 25.926%,0.145 25.926% 27.778%,0.166 27.778% 29.63%,0.19 29.63% 31.481%,0.215 31.481% 33.333%,0.241 33.333% 35.185%,0.268 35.185% 37.037%,0.296 37.037% 38.889%,0.326 38.889% 40.741%,0.356 40.741% 42.593%,0.387 42.593% 44.444%,0.419 44.444% 46.296%,0.451 46.296% 48.148%,0.484 48.148% 50%,0.516 50% 51.852%,0.549 51.852% 53.704%,0.581 53.704% 55.556%,0.613 55.556% 57.407%,0.644 57.407% 59.259%,0.674 59.259% 61.111%,0.704 61.111% 62.963%,0.732 62.963% 64.815%,0.759 64.815% 66.667%,0.785 66.667% 68.519%,0.81 68.519% 70.37%,0.834 70.37% 72.222%,0.855 72.222% 74.074%,0.876 74.074% 75.926%,0.895 75.926% 77.778%,0.912 77.778% 79.63%,0.928 79.63% 81.481%,0.942 81.481% 83.333%,0.954 83.333% 85.185%,0.965 85.185% 87.037%,0.975 87.037% 88.889%,0.982 88.889% 90.741%,0.989 90.741% 92.593%,0.994 92.593% 94.444%,0.997 94.444% 96.296%,0.999 96.296% 98.148%,1 98.148% 100%)}
+.card:active{transform:scale(.97)}
 .card:hover{filter:brightness(1.08)}
 .cn{font:400 calc(var(--k) * 12cqw * var(--ts))/1 Bungee,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--tk-title,#fff);text-shadow:0 .1em 0 #0007}
 .ci{font-size:calc(min(30cqh,36cqw)*var(--ts));line-height:1;filter:drop-shadow(0 4px 6px #0009)}
@@ -82,10 +81,10 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 /* no light on a ticket you cannot afford: then its grey is part of its still picture, not worked out again for every frame */
 .card.short .cf::after{display:none}
 .card.short .cw b{color:#ffb0b0}
-@media (min-width:700px) and (orientation:landscape){#grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none}.ledge:nth-of-type(3){display:none}}
+@media (min-width:700px) and (orientation:landscape){#grid{grid-template:repeat(2,1fr)/repeat(3,1fr);max-width:none}}
 /* the page behind the open Menu stands still */
 body:has(#menu[open]) #app *,body:has(#menu[open]) #app *::before,body:has(#menu[open]) #app *::after{animation-play-state:paused!important}
-@media (prefers-reduced-motion:reduce){.cf::after{display:none}}
+@media (prefers-reduced-motion:reduce){.card{animation:none}.cf::after{display:none}}
 
 /* the ticket: a fixed shape scaled to the space; every size inside follows --tw, its width */
 #stage{z-index:2;flex:1;min-height:0;contain:size;position:relative;display:grid;place-items:center;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

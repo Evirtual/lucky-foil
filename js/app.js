@@ -806,7 +806,7 @@ const isHome = () => $('app').classList.contains('home');
 function openTicket(id, purchase = true) {
   if (!E.T[id] || busy || (inPlay() && id !== S.tk.theme)) return false;
   settle(); still();
-  const card = document.querySelector(`.card[data-t="${id}"]`), home = $('home').getBoundingClientRect(), a = isHome() && !calmly() ? card.getBoundingClientRect() : null;
+  const card = document.querySelector(`.card[data-t="${id}"]`), home = $('home').getBoundingClientRect(), a = isHome() && !calmly() ? cardBox(card) : null;
   if (a) a.pad = getComputedStyle(card).padding;
   $('app').classList.remove('home');
   const buys = purchase && !inPlay() && S.credit >= E.T[id].price;
@@ -823,7 +823,7 @@ function goHome() {
   const st = $('stage'), r = st.getBoundingClientRect(), b = ticketBox();
   $('app').classList.add('home');
   // measured in one go, before anything else changes
-  const card = document.querySelector(`.card[data-t="${S.theme}"]`), a = card.getBoundingClientRect(); a.pad = getComputedStyle(card).padding; fitCards();
+  const card = document.querySelector(`.card[data-t="${S.theme}"]`), a = cardBox(card); a.pad = getComputedStyle(card).padding; fitCards();
   if (calmly()) render();
   else {
     place(st, r, 2);
@@ -854,7 +854,7 @@ function setTheme(id, build = true) {
   return true;
 }
 // ---------- tickets that move ----------
-// A ticket is always solid paper: it lifts off the rack and grows, comes off the roll, or goes back to its place.
+// A ticket is always solid paper: it leaves its place in the shop and grows, comes off the roll, or goes back to its place.
 let still = () => {}, arrived = Promise.resolve();       // ends the move under way at once; and when it is over by itself
 const place = (el, r, z) => { el.style.cssText = `display:grid;position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${z};pointer-events:none`; };
 function moves(list, ms, easing, done) {
@@ -866,13 +866,18 @@ function moves(list, ms, easing, done) {
   as[0].onfinish = end; const t = setTimeout(end, ms + 2500);
 }
 const ticketBox = () => { const el = $('ticket'), st = $('stage').getBoundingClientRect(); return { left: st.left + el.offsetLeft, top: st.top + el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }; };
+// a ticket's place in the shop, without the few pixels it floats at this moment
+const cardBox = card => { const r = card.getBoundingClientRect(), up = parseFloat((getComputedStyle(card).translate || '').split(' ')[1]) || 0; return { left: r.left, top: r.top - up, width: r.width, height: r.height }; };
+const floating = el => el.getAnimations().find(a => a.animationName === 'cfloat');
 // box a moved and scaled a share f of the way onto box b, turned about its upright axis
 const onto = (a, b, f, turn) => `translate(${((b.left + b.width / 2 - a.left - a.width / 2) * f).toFixed(1)}px,${((b.top + b.height / 2 - a.top - a.height / 2) * f).toFixed(1)}px) scale(${(1 + (b.width / a.width - 1) * f).toFixed(4)},${(1 + (b.height / a.height - 1) * f).toFixed(4)}) perspective(1200px) rotateY(${turn}deg)`;
 // between its place in the shop (card) and its full size a ticket turns over: the shop's print is on one side, the foil on the other
 function between(card, a, b, open, done) {
   const face = card.cloneNode(true), dir = open ? 'normal' : 'reverse';
-  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = a.pad; face.style.setProperty('--k', card.style.getPropertyValue('--k'));   // (its own is a share of the shop's width)
+  face.setAttribute('aria-hidden', 'true'); place(face, a, 6); face.style.display = 'flex'; face.style.padding = a.pad; for (const v of ['--k', '--i']) face.style.setProperty(v, card.style.getPropertyValue(v));   // (its own is a share of the shop's width)
   $('fx').append(face); card.style.visibility = 'hidden';
+  // it floats on in step with its place in the shop, so it leaves and lands without a jump
+  const f = floating(card), g = floating(face); if (f && g && f.startTime !== null) g.startTime = f.startTime;
   const h = .45, back = [{ transform: onto(b, a, 1, -180), visibility: 'hidden' }, { transform: onto(b, a, 1 - h, -90), visibility: 'visible', offset: h }, { transform: onto(b, a, 0, 0), visibility: 'visible' }];
   const list = [
     [$('ticket'), back],
@@ -1051,7 +1056,7 @@ function drawPreview() {
 }
 function buildStatic() {
   $('grid').innerHTML = E.ORDER.map((id, i) => { const t = E.T[id], name = `${t.name}, ${fmt(t.price)} a ticket, win up to ${fmt(t.top)}`;
-    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('') + '<i class="ledge"></i>'.repeat(3);   // the rack: a thin ledge under each row
+    return `<button class="card" data-t="${id}" data-name="${name}" style="--i:${i}" aria-label="${name}" title="${t.name} (${i + 1})"><span class="cn">${t.name.toUpperCase()}</span><span class="ci" aria-hidden="true">${ICON[id]}</span><span class="cw">Win up to<b>${fmt(t.top)}</b></span><span class="cf"><b>${fmt(t.price)}</b></span></button>`; }).join('');
   $('tkOpts').innerHTML = E.ORDER.map(id => `<button class="theme tko" data-tk="${id}" data-t="${id}" aria-pressed="false">${badge(id)}${E.T[id].name}<small>${fmt(E.T[id].price)}</small></button>`).join('');
   $('rulesList').innerHTML = E.ORDER.map(id => {
     const t = E.T[id], s = E.stats(id);
