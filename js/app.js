@@ -67,9 +67,25 @@ const inPlay = () => !!(S.tk && !S.tk.paid);
 const shown = () => (S.tk && S.tk.theme === S.theme ? S.tk : null);    // the ticket on screen, if it is this kind
 
 // ---------- sound ----------
-const SND = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
+const SND = { chip: 'chips-handle-1', tick: 'card-place-1', big: 'jingles_STEEL02' };
 let AC = null, out = null, noise = null, noiseGain = null, noiseBuf = null;
 const BUF = {}, RAW = {}, due = {};
+// An ordinary win: a soft, high three-note chime (G5, C6, E6, a C major chord), each note ringing into the next. The same one as in Nightcap 21.
+// Made here rather than from a clip: nearly pure tones with a rounded start and no buzz, because it is heard many times a visit.
+function winChime() {
+  const sr = 22050, len = 1.1, n = Math.round(sr * len), buf = AC ? AC.createBuffer(1, n, sr) : new AudioBuffer({ length: n, sampleRate: sr }), x = buf.getChannelData(0);
+  for (const [t0, f, level] of [[0, 783.99, .8], [.1, 1046.5, .8], [.2, 1318.51, 1]]) {
+    for (let i = Math.round(t0 * sr); i < n; i++) {
+      const t = i / sr - t0, w = 2 * Math.PI * f * t;
+      const env = level * Math.sin(Math.PI / 2 * Math.min(1, Math.max(0, t) / .015)) * Math.exp(-5 * t) * Math.min(1, (len - t0 - t) / .1);
+      x[i] += env * (Math.sin(w) + .1 * Math.exp(-6 * t) * Math.sin(2 * w));
+    }
+  }
+  let peak = 0;
+  for (const v of x) peak = Math.max(peak, Math.abs(v));
+  for (let i = 0; i < n; i++) x[i] /= peak;
+  return buf;
+}
 // quiet as soon as the game is out of sight: another tab, another app, the screen off
 document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else { AC.resume(); nap(); } });
 
@@ -81,9 +97,10 @@ function audioInit() {
     soundFiles();
   } catch { AC = null; }
 }
-// the files are fetched once the page is at rest, so the first touch only has to unpack them: that touch can already win.
+// the chime is made and the files are fetched once the page is at rest, so the first touch only has to unpack them: that touch can already win.
 // one that is still not ready when it is wanted is played as soon as it is, unless that is too late to belong to what is seen
 function soundFiles() {
+  try { BUF.win ||= winChime(); } catch {}              // an old browser makes it at the first touch instead
   for (const [k, f] of Object.entries(SND)) {
     RAW[k] ||= fetch('sounds/' + f + '.ogg').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(() => { delete RAW[k]; });
     if (AC && !BUF[k]) RAW[k].then(b => b && !BUF[k] && AC.decodeAudioData(b.slice(0))).then(d => { if (!d) return; BUF[k] = d; RAW[k] = Promise.resolve(); if (due[k] && performance.now() - due[k].t < 400) play(k, due[k].vol); due[k] = null; }).catch(() => {});
@@ -98,6 +115,8 @@ function play(k, vol = 1) {
   nap();
   try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(out); s.start(); } catch {}
 }
+// a spot is uncovered. The last one of a winning ticket is heard as the win sound alone: this clip is as loud as the chime and would land on its second note
+const spotSound = vol => { if (!S.tk.open.every(Boolean) || !E.score(S.tk).win) play('tick', vol); };
 // the scratch: filtered noise, louder the faster you rub
 function scratchSound(speed) {
   if (TEST && !S.mute) window.__scratched = (window.__scratched || 0) + 1;   // tests read that the scratch was heard
@@ -620,7 +639,7 @@ function check() {
   if (!tk || tk.paid) return;
   let opened = 0;
   G.bare.forEach((n, i) => { if (!tk.open[i] && n >= G.all[i] * .55) { openZone(i); opened++; } });
-  if (opened) { play('tick', 0.35); if (tk.open.every(Boolean)) finish(); else { unsaved = true; message(); note = ''; noteTone = ''; } }
+  if (opened) { spotSound(.35); if (tk.open.every(Boolean)) finish(); else { unsaved = true; message(); note = ''; noteTone = ''; } }
 }
 function openZone(i) {
   S.tk.open[i] = true;
@@ -654,7 +673,7 @@ async function revealAll() {
     // spot by spot in reading order, about a second for the whole ticket
     const per = Math.max(70, Math.min(170, 1000 / left.length));
     // each spot is kept as it uncovers, so a reload part-way keeps what Reveal all already showed
-    for (const i of left) { await autoScratch(rects[i], per); endLine(); openZone(i); save(); play('tick', 0.18); }
+    for (const i of left) { await autoScratch(rects[i], per); endLine(); openZone(i); save(); spotSound(.18); }
     showTool(null);
     scratchQuiet();
   }
@@ -720,7 +739,7 @@ function finish() {
   const tk = S.tk;
   if (!tk || tk.paid) return;
   const win = E.score(tk).win, t = E.T[tk.theme], calm = calmly(), big = win >= t.price * 20;   // read from the face; the engine tests check it always equals tk.prize
-  if (win) play(big ? 'big' : 'win', big ? .9 : .8);    // at once, before anything else: what is seen takes its time, the sound does not
+  if (win) play(big ? 'big' : 'win', big ? .9 : .28);    // at once, before anything else: what is seen takes its time, the sound does not
   endLine(); down = null; showTool(null); scratchQuiet();
   tk.paid = true; tk.st = []; unsaved = false;
   const before = S.last;

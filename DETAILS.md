@@ -45,7 +45,7 @@ kept with the ticket, by the row of spots they are in, so they fit any screen sh
   `js/app.js` (screen, scratch canvas, sound, Menu).
 - `app/`: an Android app made from these same files, offered in the Menu on the website as a test build (see `app/README.md`)
 - `sw.js`, `precache.json`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
-- `sounds/`: Kenney CC0 clips with their licence files. The scratch sound is filtered noise made in the browser.
+- `sounds/`: Kenney CC0 clips with their licence files. The scratch sound (filtered noise) and the chime of an ordinary win (`winChime` in `js/app.js`) are made in the browser.
 - `tools/icons.html` draws the icons (`?save` with `npm run serve` running writes them).
 
 ## Tests

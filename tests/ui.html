@@ -826,17 +826,18 @@ function checkHome(label) {
   // what moves in the shop while nobody touches it. Every moving thing is a layer slid by the graphics chip, with one round clip at most around it
   const moving = () => W.document.getAnimations().filter(a => a.effect.getComputedTiming().iterations === Infinity && a.playState === 'running' && a.effect.target.getClientRects().length);
   // every sound the game starts, with the time since the last spot was uncovered (the ticket is saved as paid in that moment)
-  // a sound is known by the file it was unpacked from (told apart by their sizes), not by its length, which a browser may round its own way
-  const FILES = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' }, SIZE = {};
+  // a sound is known by the file it was unpacked from (told apart by their sizes), not by its length, which a browser may round its own way.
+  // the win chime comes from no file: it is the one sound that was not unpacked, and keeps the exact size and rate it was made with
+  const FILES = { chip: 'chips-handle-1', tick: 'card-place-1', big: 'jingles_STEEL02' }, SIZE = {};
   for (const k in FILES) SIZE[(await (await fetch('../sounds/' + FILES[k] + '.ogg')).arrayBuffer()).byteLength] = k;
   const listen = async (o = {}) => {
     await open(412, 915, fresh({ mute: false, ...o })); const H = { l: [], t0: 0, ready: 0, names: new Map() }, P = W.AudioBufferSourceNode.prototype, st = P.start, set = W.Storage.prototype.setItem, de = W.BaseAudioContext.prototype.decodeAudioData;
-    P.start = function (...a) { if (!this.loop) H.l.push([H.names.get(this.buffer) || 'unknown', W.performance.now(), this.buffer?.duration, this.context.state]); try { return st.apply(this, a); } catch (e) { H.l.at(-1).push(String(e)); throw e; } };
+    P.start = function (...a) { if (!this.loop) H.l.push([H.names.get(this.buffer) || (this.buffer?.length === 24255 && this.buffer.sampleRate === 22050 ? 'win' : 'unknown'), W.performance.now(), this.buffer?.duration, this.context.state]); try { return st.apply(this, a); } catch (e) { H.l.at(-1).push(String(e)); throw e; } };
     W.Storage.prototype.setItem = function (k, v) { if (!H.t0 && /"paid":true/.test(v)) H.t0 = W.performance.now(); return set.call(this, k, v); };
     W.BaseAudioContext.prototype.decodeAudioData = function (...a) { const k = SIZE[a[0].byteLength], r = de.apply(this, a); r.then(d => { H.names.set(d, k); H.ready++; }); return r; };
     // what was really started, for a message that says more than "not heard"
     H.all = () => ' | started: ' + (H.l.map(e => `${e[0]} ${Math.round(e[1] - H.t0)}ms ${e.slice(2).join(' ')}`).join(', ') || 'nothing') + ' | unpacked: ' + [...H.names].map(([d, k]) => `${k} ${d.length}@${d.sampleRate}`).join(', ');
-    H.touch = async () => { W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); for (let i = 0; i < 200 && H.ready < 4; i++) await sleep(10); eq(H.ready, 4, 'sounds loaded'); await sleep(20); };
+    H.touch = async () => { W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); for (let i = 0; i < 200 && H.ready < 3; i++) await sleep(10); eq(H.ready, 3, 'sounds loaded'); await sleep(20); };
     H.after = k => H.l.filter(e => e[1] >= H.t0 - 50 && (!k || e[0] === k)).map(e => e[0]).join(); H.late = k => H.l.find(e => e[0] === k)?.[1] - H.t0; H.next = () => { H.l.length = 0; H.t0 = 0; };
     return H;
   };
@@ -844,6 +845,7 @@ function checkHome(label) {
     let H = await listen(); await H.touch(); await buyWith(3); W.__lf.fast = false;
     for (let i = 0; i < 9; i++) await scratch(i, 14);
     ok(S().tk.paid, 'paid: ' + S().tk.open.map(Number).join('')); ok(H.t0, 'saved as paid'); ok(Math.abs(H.late('win')) < 60, 'by finger: ' + H.late('win') + ' ms' + H.all()); eq(qa('.z.hit').length, 0, 'before the winners light up');
+    eq(H.l.filter(e => e[0] === 'tick').length, 8, 'the first eight spots each with their own sound, the last one heard as the win alone' + H.all());
     await sleep(2900); eq(qa('.z.hit').length, 3, 'lit'); eq(txt('vCredit'), money(credit()), 'the coins are in'); eq(H.l.slice(H.l.findIndex(e => e[0] === 'win')).map(e => e[0]).join(), 'win', 'one win sound, and after it no cards and no coins');
     // a big win by Reveal all: its sound at once too, once, and the win screen after the winners
     H.next(); W.__lf.seed(140); $('buy').click(); await sleep(700); $('reveal').click(); for (let i = 0; i < 400 && !H.t0; i++) await sleep(10);
@@ -856,7 +858,7 @@ function checkHome(label) {
       await pick(id); H.next(); W.__lf.seed(seed); await click('buy'); await click('reveal'); await sleep(150); eq(H.after('win') + H.after('big'), k, id + ' ' + seed + H.all()); ok(Math.abs(H.late(k)) < 60, id + ': ' + H.late(k) + ' ms');
       if (!$('cel').hidden) { $('cel').click(); await sleep(30); if (!$('cel').hidden) { await sleep(750); $('cel').click(); await sleep(30); } }
     }
-    await pick('trio'); H.next(); await buyWith(-1); await click('reveal'); await sleep(150); eq(H.after('win') + H.after('big'), '', 'no prize, no win sound');
+    await pick('trio'); H.next(); await buyWith(-1); await click('reveal'); await sleep(150); eq(H.after('win') + H.after('big'), '', 'no prize, no win sound'); H.next(); W.__lf.fast = false; await buyWith(-1); await sleep(700); for (let i = 0; i < 9; i++) await scratch(i, 14); ok(S().tk.paid, 'paid'); eq(H.l.filter(e => e[0] === 'tick').length, 9, 'without a prize the last spot sounds like the others'); W.__lf.fast = true; await idle();
     // the next ticket at once, and back to the shop while it rings
     W.__lf.fast = false; H.next(); W.__lf.seed(7); $('buy').click(); await sleep(700); $('reveal').click(); for (let i = 0; i < 400 && !H.t0; i++) await sleep(10); await sleep(100); W.__lf.force(-1); $('buy').click(); await sleep(2200); eq(H.l.filter(e => e[0] === 'win').length, 1, 'Buy at once: heard once');
     $('reveal').click(); await sleep(2600); W.__lf.fast = true; await idle(); H.next(); W.__lf.seed(7); $('buy').click(); await idle(); W.__lf.fast = false; $('reveal').click(); for (let i = 0; i < 400 && !H.t0; i++) await sleep(10); await sleep(100); $('back').click(); await sleep(2200); ok(home(), 'in the shop'); eq(H.l.filter(e => e[0] === 'win').length, 1, 'back to the shop: heard once');
@@ -864,8 +866,20 @@ function checkHome(label) {
   });
   await t('the first touch of a visit can win: the sound files are there before it, and one that is late is still heard', async () => {
     const H = await listen(); await sleep(400);
-    const got = W.performance.getEntriesByType('resource').filter(e => /\.ogg$/.test(e.name)).length; eq(got, 4, 'files fetched before any touch');
-    W.__lf.seed(7); await click('buy'); H.next(); W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); $('reveal').click(); await sleep(450); eq(H.after('win'), 'win', 'heard' + H.all()); ok(H.late('win') < 400, H.late('win') + ' ms');
+    const got = W.performance.getEntriesByType('resource').filter(e => /\.ogg$/.test(e.name)).length; eq(got, 3, 'files fetched before any touch');
+    W.__lf.seed(7); await click('buy'); H.next(); W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); $('reveal').click(); await sleep(450); eq(H.after('win'), 'win', 'heard' + H.all()); ok(H.late('win') < 60, H.late('win') + ' ms');
+    // a big win's sound is a file, unpacked by that same touch
+    const B = await listen(); await sleep(400); W.__lf.seed(140); await click('buy'); B.next(); W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); $('reveal').click(); await sleep(450); eq(B.after('big'), 'big', 'big, heard' + B.all()); ok(B.late('big') < 400, B.late('big') + ' ms');
+  });
+  await t('the win chime is G5, C6 and E6, starting at once, each ringing into the next, and never too loud', async () => {
+    await open(412, 915, fresh({ mute: false })); let buf = null, vol = 0; const P = W.AudioBufferSourceNode.prototype, st = P.start, con = P.connect;
+    P.connect = function (d, ...a) { if (this.buffer?.length === 24255) { buf = this.buffer; vol = d.gain.value; } return con.call(this, d, ...a); };
+    W.document.body.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); await sleep(50); W.__lf.seed(7); await click('buy'); await click('reveal'); await sleep(150); ok(buf, 'played');
+    const x = buf.getChannelData(0), sr = buf.sampleRate, peak = (a, b) => x.slice(a * sr, b * sr).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    // how strong one pitch is in a stretch of time
+    const tone = (f, a, b) => { let c = 0, s = 0; const i0 = Math.round(a * sr), i1 = Math.round(b * sr); for (let i = i0; i < i1; i++) { c += x[i] * Math.cos(2 * Math.PI * f * i / sr); s += x[i] * Math.sin(2 * Math.PI * f * i / sr); } return 2 * Math.hypot(c, s) / (i1 - i0); };
+    const G = 783.99, C = 1046.5, E6 = 1318.51; ok(peak(0, .02) > .3, 'sounds within 20 ms'); ok(tone(G, 0, .1) > 5 * tone(E6, 0, .1), 'first G'); ok(tone(C, .1, .2) > 3 * tone(C, 0, .1), 'then C'); ok(tone(E6, .2, .3) > 5 * tone(E6, .1, .2), 'then E'); for (const f of [G, C, E6]) ok(tone(f, .2, .4) > .08, f + ' still rings'); ok(Math.abs(x.at(-1)) < .01, 'ends softly');
+    eq(+peak(0, 2).toFixed(3), 1, 'full scale'); eq(+vol.toFixed(2), .28, 'as loud as in Nightcap');
   });
 
   await t('the shop at rest is cheap to draw: only slides, one round clip around the light, none on a grey ticket, all still behind the Menu and on a ticket', async () => {
