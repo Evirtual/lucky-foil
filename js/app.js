@@ -69,23 +69,31 @@ const shown = () => (S.tk && S.tk.theme === S.theme ? S.tk : null);    // the ti
 // ---------- sound ----------
 const SND = { chip: 'chips-handle-1', tick: 'card-place-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
 let AC = null, out = null, noise = null, noiseGain = null, noiseBuf = null;
-const BUF = {};
+const BUF = {}, RAW = {}, due = {};
 // quiet as soon as the game is out of sight: another tab, another app, the screen off
 document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else { AC.resume(); nap(); } });
 
 function audioInit() {
-  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); nap(); return; }
+  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); nap(); if (Object.keys(BUF).length < 4) soundFiles(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     out = AC.createGain(); out.gain.value = S.mute ? 0 : 1; out.connect(AC.destination);     // everything goes through here, so Sound off is silent at once
-    for (const [k, f] of Object.entries(SND))
-      fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
+    soundFiles();
   } catch { AC = null; }
+}
+// the files are fetched once the page is at rest, so the first touch only has to unpack them: that touch can already win.
+// one that is still not ready when it is wanted is played as soon as it is, unless that is too late to belong to what is seen
+function soundFiles() {
+  for (const [k, f] of Object.entries(SND)) {
+    RAW[k] ||= fetch('sounds/' + f + '.ogg').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(() => { delete RAW[k]; });
+    if (AC && !BUF[k]) RAW[k].then(b => b && !BUF[k] && AC.decodeAudioData(b.slice(0))).then(d => { if (!d) return; BUF[k] = d; RAW[k] = Promise.resolve(); if (due[k] && performance.now() - due[k].t < 400) play(k, due[k].vol); due[k] = null; }).catch(() => {});
+  }
 }
 // asleep after 4 quiet seconds: the scratch noise stops and the sound engine rests; a touch, a key or a sound wakes it
 function nap() { clearTimeout(nap.t); nap.t = setTimeout(() => { if (noise) { try { noise.stop(); noise.disconnect(); } catch {} noise = null; noiseGain = null; } if (AC && AC.state === 'running') AC.suspend().catch(() => {}); }, 4000); }
 function play(k, vol = 1) {
-  if (S.mute || !AC || !BUF[k]) return;
+  if (S.mute || !AC) return;
+  if (!BUF[k]) { due[k] = { t: performance.now(), vol }; return; }
   if (AC.state === 'suspended') AC.resume().catch(() => {});
   nap();
   try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(out); s.start(); } catch {}
@@ -711,7 +719,8 @@ const tierOf = x => (x >= 50 ? ['Epic win!', '#ff5ad1', 'linear-gradient(#fff0fb
 function finish() {
   const tk = S.tk;
   if (!tk || tk.paid) return;
-  const win = E.score(tk).win, t = E.T[tk.theme], calm = calmly();   // read from the face; the engine tests check it always equals tk.prize
+  const win = E.score(tk).win, t = E.T[tk.theme], calm = calmly(), big = win >= t.price * 20;   // read from the face; the engine tests check it always equals tk.prize
+  if (win) play(big ? 'big' : 'win', big ? .9 : .8);    // at once, before anything else: what is seen takes its time, the sound does not
   endLine(); down = null; showTool(null); scratchQuiet();
   tk.paid = true; tk.st = []; unsaved = false;
   const before = S.last;
@@ -719,18 +728,18 @@ function finish() {
   const st = S.stats[tk.theme]; st.won += win; st.best = Math.max(st.best, win);
   save();
   $('play').classList.remove('live');
-  const big = win >= t.price * 20, unkept = saveFailed ? ' (not saved on this device)' : '';
+  const unkept = saveFailed ? ' (not saved on this device)' : '';
   const say = () => {
     if (win > 0) { note = `${big ? 'Big win! ' : 'Winner! '}This ticket pays ${fmt(win)}` + unkept; noteTone = big ? 'gold' : 'win'; }
     else { note = 'No prize on this ticket' + (S.credit < 100 ? ': out of credit, reset it for free below' : '') + unkept; noteTone = 'lose'; }
     lastWin = undefined; render();
   };
   const reward = () => {
-    if (!big) { play('win', 0.8); if (!calm) { payCoins(win); return; } bumpEl($('vCredit')); return; }
+    if (!big) { if (!calm) { payCoins(win); return; } bumpEl($('vCredit')); return; }
     // a big ticket gets the whole screen, like the slot's big wins: Big, Mega or Epic by how many times its price it paid
     const x = win / t.price, tier = tierOf(x);
     celebrate({ title: tier[0], rc: tier[1], grad: tier[2], shadow: tier[3], line: `${t.name} \u00b7 ${Math.floor(x)}\u00d7 the ticket`, amount: win,
-      coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`], sound: () => play('big', .9) });
+      coins: x >= 50 ? 100 : x >= 25 ? 75 : 50, ms: Math.min(4200, 1600 + x * 20), sub: ['added to your credit', `ticket ${fmt(t.price)}`] });
   };
   if (calm) { dropFoil(); lightAll(); say(); if (win) reward(); return; }
   // first the whole ticket is bare; then the winners light up one after another; then it is said; and only then the coins come
@@ -743,7 +752,6 @@ function finish() {
   gs.forEach((g, n) => later(bareAt + n * gap, () => {
     if (!n) tk.zones.forEach((c, i) => spot(i).classList.toggle('miss', c.k !== 'mult' && !gs.flat().includes(i)));
     for (const i of g) { const z = spot(i); z.classList.remove('mv'); z.classList.add('hit', 'pulse'); setTimeout(() => z.classList.remove('pulse'), 1900); }
-    play('tick', 0.3);
   }));
   later(lit + 100, () => { if (!big) say(); });
   later(lit + (big ? 380 : 340), () => {
@@ -771,7 +779,7 @@ function payCoins(win) {
     for (const o of cs) {
       const f = (now - t0 - o.d) / o.t;
       if (f < 0 || o.in) continue;
-      if (f >= 1) { o.in = true; landed++; shownCredit = base + Math.round(win * landed / n); v.textContent = fmt(shownCredit); if (landed % 3 === 1) play('chip', 0.3); continue; }
+      if (f >= 1) { o.in = true; landed++; shownCredit = base + Math.round(win * landed / n); v.textContent = fmt(shownCredit); continue; }
       const e = f * f * (3 - 2 * f), q = 1 - e, x = q * q * o.x + 2 * q * e * o.mx + e * e * tx, y = q * q * o.y + 2 * q * e * o.my + e * e * ty, s = coinPic(r, k, o.a + f * 9), d = s.d, z = Math.min(1, .5 + f * 4) * (1 - e * .25);
       g.setTransform(z, 0, 0, z, x * k, y * k); g.drawImage(s.o, s.x, 0, d, d, -d / 2, -d / 2, d, d);
     }
@@ -1318,6 +1326,7 @@ addEventListener('popstate', () => {
 { const o = new MutationObserver(syncBack); o.observe($('app'), { attributeFilter: ['class'] }); o.observe($('menu'), { attributeFilter: ['open'] }); o.observe(cel, { attributeFilter: ['hidden'] }); }
 syncBack();
 life();
+if (!S.mute) addEventListener('load', () => idle(soundFiles));
 document.fonts?.ready.then(() => { document.querySelectorAll('#grid,#panel b,#msg span').forEach(e => { e.fitKey = null; }); fitCards(); document.querySelectorAll('#panel b').forEach(fitVal); fitMsg(); sheetKey = ''; if (!down) { fitted = ''; fit(); } idle(warm, { timeout: 2000 }); });
 if (TEST) window.__lf = {
   celebrate,
